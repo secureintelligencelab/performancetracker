@@ -102,6 +102,10 @@
   .stu-block .stu-head{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
   .stu-block .stu-head .nm{font-weight:600}
   .stu-block .stu-head .sc{margin-left:auto;font-family:var(--mono);color:var(--acc)}
+  .reset-btn{background:transparent;border:1px solid var(--line);color:var(--ink-faint);font-size:11px;font-family:var(--mono);padding:4px 9px;border-radius:20px;transition:.12s}
+  .reset-btn:hover{border-color:var(--red);color:var(--red)}
+  .reset-btn:disabled{opacity:.35;cursor:not-allowed}
+  .reset-btn:disabled:hover{border-color:var(--line);color:var(--ink-faint)}
   .comment-in{width:100%;margin-top:10px;background:var(--bg);border:1px solid var(--line);color:var(--ink);padding:8px 10px;border-radius:var(--r);font-size:13px}
   .comment-in:focus{outline:none;border-color:var(--acc)}
   .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
@@ -126,6 +130,13 @@
   .overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:200;display:flex;align-items:center;justify-content:center;padding:20px}
   .modal{max-width:640px;width:100%;max-height:88vh;overflow:auto;margin:0}
 
+  .filter-row{display:flex;gap:8px;align-items:center}
+  .filter-row .inline-input{flex:1;min-width:0}
+  .filter-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .filter-chip{flex:0 0 auto;min-height:34px;padding:6px 12px;border-radius:999px;background:var(--panel-2);border:1px solid var(--line);color:var(--ink-dim);font-size:13px;transition:.15s}
+  .filter-chip:hover{border-color:var(--acc);color:var(--acc)}
+  .filter-chip.active{background:var(--acc-dim);border-color:var(--acc-dim);color:#04130a;font-weight:700}
+  .filter-count{font-family:var(--mono);font-size:12px;color:var(--ink-dim);white-space:nowrap}
   @media(max-width:760px){
     .layout{flex-direction:column}
     .topbar{padding:10px 12px}
@@ -143,6 +154,9 @@
     .chip{min-height:36px;font-size:12px}
     .week-tabs{position:sticky;top:53px;background:var(--bg);z-index:40;padding:8px 0}
     .week-tab{min-height:40px;min-width:48px}
+    .filter-card{position:sticky;top:102px;z-index:35;padding:10px;margin-bottom:10px}
+    .filter-chips{flex-wrap:nowrap;overflow-x:auto;padding-top:8px;-webkit-overflow-scrolling:touch}
+    .filter-chip{min-height:38px;padding:8px 12px}
   }
 </style>
 </head>
@@ -467,23 +481,40 @@ function weekTabs(map){
 }
 function bindWeekTabs(){document.querySelectorAll(".week-tab").forEach(t=>t.onclick=()=>{activeWeek=+t.dataset.w;render();});}
 
-function filterBar(){
-  return `<div class="card"><h3>Filter students</h3><div class="row">
-    <input class="inline-input" id="vfSearch" placeholder="Search name / ID" value="${esc(viewFilter.q)}" style="flex:1;min-width:200px">
-    <select class="inline-input" id="vfBand">
-      <option value="all" ${viewFilter.band==='all'?'selected':''}>All students</option>
-      <option value="lt40" ${viewFilter.band==='lt40'?'selected':''}>This week below 40%</option>
-      <option value="lt50" ${viewFilter.band==='lt50'?'selected':''}>This week below 50%</option>
-      <option value="lt70" ${viewFilter.band==='lt70'?'selected':''}>This week below 70%</option>
-      <option value="gte70" ${viewFilter.band==='gte70'?'selected':''}>This week 70%+</option>
-      <option value="unmarked" ${viewFilter.band==='unmarked'?'selected':''}>Not yet marked</option>
-    </select>
-  </div></div>`;
+function filterBar(kind){
+  const bands=[
+    ["all","All"],
+    ["attention","Needs attention"],
+    ["unmarked","Not marked"],
+    ["lt40","<40%"],
+    ["lt50","<50%"],
+    ["lt70","<70%"],
+    ["gte70","70%+"]
+  ];
+  const shown=filteredStudents(kind).length;
+  const total=students.length;
+  return `<div class="card filter-card">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <h3 style="margin-bottom:0">Filter students</h3>
+      <span class="filter-count">Showing ${shown}/${total}</span>
+    </div>
+    <div class="filter-row">
+      <input class="inline-input" id="vfSearch" placeholder="Search name / ID" value="${esc(viewFilter.q)}">
+      <button class="btn sm" id="vfClear">Clear</button>
+    </div>
+    <div class="filter-chips">
+      ${bands.map(([value,label])=>`<button class="filter-chip ${viewFilter.band===value?'active':''}" data-band="${value}">${label}</button>`).join("")}
+    </div>
+  </div>`;
 }
 function bindFilterBar(){
   const s=$("#vfSearch"); if(!s)return; let t;
-  s.oninput=()=>{clearTimeout(t);t=setTimeout(()=>{viewFilter.q=s.value;render();},250);};
-  $("#vfBand").onchange=e=>{viewFilter.band=e.target.value;render();};
+  s.oninput=()=>{clearTimeout(t);t=setTimeout(()=>{viewFilter.q=s.value;render();},200);};
+  main.querySelectorAll(".filter-chip").forEach(btn=>{
+    btn.onclick=()=>{viewFilter.band=btn.dataset.band;render();};
+  });
+  const clear=$("#vfClear");
+  if(clear)clear.onclick=()=>{viewFilter.q="";viewFilter.band="all";render();};
 }
 function weekPct(s,kind){
   if(kind==="lab"){
@@ -505,6 +536,7 @@ function filteredStudents(kind){
     if(viewFilter.band==="all") return true;
     const p=weekPct(s,kind);
     if(viewFilter.band==="unmarked") return p==null;
+    if(viewFilter.band==="attention") return p==null || p<50;
     if(p==null) return false;
     if(viewFilter.band==="lt40") return p<40;
     if(viewFilter.band==="lt50") return p<50;
@@ -524,16 +556,18 @@ function renderLab(){
   }
   let h=classHead("Lab performance","week "+activeWeek);
   h+=`<p class="muted" style="margin-bottom:14px">Observe each student's hands-on work, then pick a completion level. Mark = level midpoint × ${settings.labTotal}.</p>`;
-  h+=weekTabs(labData)+filterBar();
+  h+=weekTabs(labData)+filterBar("lab");
   const list=filteredStudents("lab");
   if(!list.length) h+=`<div class="empty">No students match this filter.</div>`;
   list.forEach(s=>{
     const rec=(labData[s.id]&&labData[s.id][activeWeek])||{};
     const lvl=settings.labLevels.find(l=>l.id===rec.levelId);
     const mark=lvl?levelMark(lvl,settings.labTotal):null;
+    const marked=rec.levelId||rec.comment;
     h+=`<div class="stu-block" data-stu="${s.id}">
       <div class="stu-head"><span class="nm">${esc(s.name)}</span>${s.studentId?`<span class="muted">${esc(s.studentId)}</span>`:''}
-        <span class="sc">${mark!=null?mark+' / '+settings.labTotal:'—'}</span></div>
+        <span class="sc">${mark!=null?mark+' / '+settings.labTotal:'—'}</span>
+        <button class="reset-btn" data-reset ${marked?'':'disabled'}>Reset</button></div>
       <div class="levels">${settings.labLevels.map(l=>`<button class="lvl ${l.id===rec.levelId?levelClass(l):''}" data-lvl="${l.id}">${esc(l.label)}</button>`).join("")}</div>
       <input class="comment-in" placeholder="Comment (optional)" value="${esc(rec.comment||'')}">
       <div class="chips">${settings.comments.map(c=>`<button class="chip" data-chip="${esc(c)}">${esc(c)}</button>`).join("")}</div>
@@ -554,9 +588,22 @@ function renderLab(){
     const cin=block.querySelector(".comment-in");
     cin.onblur=()=>{const rec=(labData[sid]&&labData[sid][activeWeek])||{};if(rec.levelId||cin.value)saveLab(sid,{levelId:rec.levelId||null,comment:cin.value});};
     block.querySelectorAll(".chip").forEach(ch=>ch.onclick=()=>{cin.value=ch.dataset.chip;cin.onblur();});
+    const rb=block.querySelector("[data-reset]");
+    if(rb)rb.onclick=()=>{
+      if(rb.disabled)return;
+      const stu=students.find(x=>x.id===sid);
+      if(!confirm(`Clear this week's lab mark for ${stu?stu.name:"this student"}?`))return;
+      resetLab(sid);
+    };
   });
 }
 async function saveLab(sid,rec){if(!labData[sid])labData[sid]={};labData[sid][activeWeek]=rec;await setDoc(sDoc("classes",activeClassId,"lab",sid),labData[sid]);flash();}
+async function resetLab(sid){
+  if(labData[sid])delete labData[sid][activeWeek];
+  await setDoc(sDoc("classes",activeClassId,"lab",sid),labData[sid]||{});
+  flash("mark cleared");
+  render();
+}
 
 /* ====================================================
    LECTURE VIEW
@@ -573,16 +620,17 @@ function renderLecture(){
     <span class="muted">Questions asked this week:</span>
     <select class="inline-input" id="askedSel">${[1,2,3,4,5].map(n=>`<option value="${n}" ${n===asked?'selected':''}>${n}</option>`).join("")}</select>
     <span class="muted">Mark = answered ÷ asked × ${settings.lectureTotal}</span></div></div>`;
-  h+=weekTabs(lecData)+filterBar();
+  h+=weekTabs(lecData)+filterBar("lecture");
   const list=filteredStudents("lecture");
   h+=`<table><thead><tr><th>Student</th><th>Answered</th><th class="num">Mark</th></tr></thead><tbody>`;
   if(!list.length) h+=`<tr><td colspan="3" class="muted">No students match this filter.</td></tr>`;
   list.forEach(s=>{
     const rec=(lecData[s.id]&&lecData[s.id][activeWeek])||{answered:0};
     const ans=rec.answered||0, mark=asked?+((ans/asked)*settings.lectureTotal).toFixed(2):0;
+    const marked=lecData[s.id]&&lecData[s.id][activeWeek]&&lecData[s.id][activeWeek].answered!=null;
     h+=`<tr data-stu="${s.id}"><td class="name">${esc(s.name)}</td>
       <td><div class="q-grid">${Array.from({length:asked},(_,i)=>`<button class="qbtn ${i<ans?'on':''}" data-n="${i+1}">${i+1}</button>`).join("")}</div></td>
-      <td class="num markcell">${mark} / ${settings.lectureTotal}</td></tr>`;
+      <td class="num" style="white-space:nowrap"><span class="markcell">${mark} / ${settings.lectureTotal}</span> <button class="reset-btn" data-reset ${marked?'':'disabled'}>Reset</button></td></tr>`;
   });
   h+=`</tbody></table>`;
   main.innerHTML=h;
@@ -604,9 +652,22 @@ function renderLecture(){
       tr.querySelector(".markcell").textContent=(asked?+((na/asked)*settings.lectureTotal).toFixed(2):0)+" / "+settings.lectureTotal;
       saveLec(sid,{answered:na});
     });
+    const rb=tr.querySelector("[data-reset]");
+    if(rb)rb.onclick=()=>{
+      if(rb.disabled)return;
+      const stu=students.find(x=>x.id===sid);
+      if(!confirm(`Clear this week's lecture mark for ${stu?stu.name:"this student"}?`))return;
+      resetLec(sid);
+    };
   });
 }
 async function saveLec(sid,rec){if(!lecData[sid])lecData[sid]={};lecData[sid][activeWeek]=rec;await setDoc(sDoc("classes",activeClassId,"lecture",sid),lecData[sid]);flash();}
+async function resetLec(sid){
+  if(lecData[sid])delete lecData[sid][activeWeek];
+  await setDoc(sDoc("classes",activeClassId,"lecture",sid),lecData[sid]||{});
+  flash("mark cleared");
+  render();
+}
 
 /* ====================================================
    OVERVIEW + EXPORT
