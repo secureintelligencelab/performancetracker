@@ -128,9 +128,21 @@
 
   @media(max-width:760px){
     .layout{flex-direction:column}
-    .side{width:100%;border-right:none;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:4px}
-    .side h4{width:100%}
-    main{padding:16px 12px}
+    .topbar{padding:10px 12px}
+    .brand{font-size:14px}
+    main{padding:14px 10px}
+    .side{width:100%;border-right:none;border-bottom:1px solid var(--line);display:grid;grid-template-columns:repeat(2,1fr);gap:6px;padding:10px}
+    .side h4{display:none}
+    .navitem{justify-content:center;padding:10px 8px;font-size:13px}
+    .stu-block{padding:16px;margin-bottom:14px}
+    .stu-block .stu-head{align-items:flex-start;flex-wrap:wrap}
+    .stu-block .stu-head .sc{width:100%;margin-left:0;margin-top:4px;font-size:14px}
+    .levels{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+    .lvl{min-height:44px;font-size:13px;white-space:normal;text-align:center;display:flex;align-items:center;justify-content:center}
+    .comment-in{min-height:44px;font-size:14px}
+    .chip{min-height:36px;font-size:12px}
+    .week-tabs{position:sticky;top:53px;background:var(--bg);z-index:40;padding:8px 0}
+    .week-tab{min-height:40px;min-width:48px}
   }
 </style>
 </head>
