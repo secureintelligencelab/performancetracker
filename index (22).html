@@ -1,0 +1,962 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lab &amp; Lecture Tracker</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel-2:#1c2330; --line:#2a3340;
+    --ink:#e6edf3; --ink-dim:#8b98a9; --ink-faint:#5d6b7d;
+    --acc:#3fb950; --acc-dim:#2ea043;
+    --amber:#d29922; --blue:#388bfd; --red:#f85149;
+    --mono:"SFMono-Regular",ui-monospace,"JetBrains Mono","Cascadia Code",Menlo,Consolas,monospace;
+    --sans:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --r:10px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+  button{font-family:inherit;cursor:pointer;border:none}
+  input,select,textarea{font-family:inherit}
+  code{font-family:var(--mono);font-size:.9em}
+
+  .topbar{display:flex;align-items:center;gap:14px;padding:12px 18px;background:var(--panel);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:50}
+  .brand{font-family:var(--mono);font-weight:700;letter-spacing:.5px;color:var(--acc);font-size:16px;white-space:nowrap}
+  .brand .blink{animation:blink 1.2s steps(1) infinite}
+  @keyframes blink{50%{opacity:0}}
+  .topbar .spacer{flex:1}
+  .who{font-size:13px;color:var(--ink-dim);font-family:var(--mono);text-align:right;line-height:1.3}
+  .who .role{display:inline-block;font-size:10px;text-transform:uppercase;letter-spacing:1px;padding:1px 7px;border-radius:20px;margin-left:4px}
+  .role.admin{background:rgba(56,139,253,.18);color:var(--blue)}
+  .role.lecturer{background:rgba(63,185,80,.16);color:var(--acc)}
+  .btn{background:var(--panel-2);color:var(--ink);border:1px solid var(--line);padding:8px 14px;border-radius:var(--r);font-size:14px;transition:.15s}
+  .btn:hover{border-color:var(--acc);color:var(--acc)}
+  .btn.primary{background:var(--acc-dim);border-color:var(--acc-dim);color:#04130a;font-weight:600}
+  .btn.primary:hover{background:var(--acc);color:#04130a}
+  .btn.ghost{background:transparent}
+  .btn.danger:hover{border-color:var(--red);color:var(--red)}
+  .btn.sm{padding:5px 10px;font-size:13px}
+  .btn:disabled{opacity:.4;cursor:not-allowed}
+
+  .layout{display:flex;min-height:calc(100vh - 53px)}
+  .side{width:235px;background:var(--panel);border-right:1px solid var(--line);padding:14px 12px;flex-shrink:0}
+  .side h4{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--ink-faint);margin:16px 8px 8px}
+  .navitem{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:var(--r);color:var(--ink-dim);font-size:14px;cursor:pointer;transition:.12s}
+  .navitem:hover{background:var(--panel-2);color:var(--ink)}
+  .navitem.active{background:var(--panel-2);color:var(--acc);font-weight:600}
+  .navitem .ic{width:16px;text-align:center;font-family:var(--mono)}
+  .classlist .navitem{font-family:var(--mono);font-size:13px}
+  main{flex:1;padding:22px 26px;overflow-x:auto}
+
+  .auth-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;
+    background:radial-gradient(900px 500px at 70% -10%,rgba(63,185,80,.10),transparent),var(--bg)}
+  .auth-card{width:100%;max-width:380px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:32px}
+  .auth-card .brand{font-size:22px;margin-bottom:4px}
+  .auth-sub{color:var(--ink-dim);font-size:13px;margin-bottom:24px}
+  .field{margin-bottom:14px}
+  .field label{display:block;font-size:12px;color:var(--ink-dim);margin-bottom:6px;letter-spacing:.3px}
+  .field input,.field select{width:100%;background:var(--bg);border:1px solid var(--line);color:var(--ink);padding:11px 12px;border-radius:var(--r);font-size:14px}
+  .field input:focus,.field select:focus{outline:none;border-color:var(--acc)}
+  .auth-card .btn.primary{width:100%;padding:11px;margin-top:6px}
+  .err{background:rgba(248,81,73,.12);border:1px solid rgba(248,81,73,.4);color:#ff9d97;padding:10px 12px;border-radius:var(--r);font-size:13px;margin-bottom:14px}
+  .ok{background:rgba(63,185,80,.12);border:1px solid rgba(63,185,80,.4);color:var(--acc);padding:10px 12px;border-radius:var(--r);font-size:13px;margin-bottom:14px}
+
+  .page-head{display:flex;align-items:center;gap:14px;margin-bottom:18px;flex-wrap:wrap}
+  .page-head h1{font-size:22px;font-weight:700}
+  .page-head .sub{color:var(--ink-dim);font-size:13px}
+  .page-head .spacer{flex:1}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px;margin-bottom:18px}
+  .card h3{font-size:13px;text-transform:uppercase;letter-spacing:.8px;color:var(--ink-dim);margin-bottom:14px}
+
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .inline-input{background:var(--bg);border:1px solid var(--line);color:var(--ink);padding:9px 11px;border-radius:var(--r);font-size:14px}
+  .inline-input:focus{outline:none;border-color:var(--acc)}
+  select.inline-input{min-width:130px}
+
+  table{border-collapse:collapse;width:100%;font-size:14px}
+  th,td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--line)}
+  th{font-size:11px;text-transform:uppercase;letter-spacing:.6px;color:var(--ink-faint);font-weight:600;white-space:nowrap}
+  tbody tr:hover{background:var(--panel-2)}
+  td.name{font-weight:600}
+  td.num{font-family:var(--mono);text-align:right}
+  .pill{display:inline-block;padding:2px 8px;border-radius:20px;font-size:12px;font-family:var(--mono)}
+  .pill.green{background:rgba(63,185,80,.15);color:var(--acc)}
+  .pill.amber{background:rgba(210,153,34,.15);color:var(--amber)}
+  .pill.red{background:rgba(248,81,73,.15);color:#ff9d97}
+  .pill.dim{background:var(--panel-2);color:var(--ink-faint)}
+
+  .week-tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:16px}
+  .week-tab{font-family:var(--mono);font-size:13px;padding:7px 13px;border-radius:var(--r);background:var(--panel);border:1px solid var(--line);color:var(--ink-dim)}
+  .week-tab.active{background:var(--acc-dim);border-color:var(--acc-dim);color:#04130a;font-weight:700}
+  .week-tab.done{border-color:var(--acc)}
+
+  .levels{display:flex;flex-wrap:wrap;gap:6px}
+  .lvl{font-size:12px;padding:7px 11px;border-radius:var(--r);background:var(--bg);border:1px solid var(--line);color:var(--ink-dim);white-space:nowrap;transition:.12s}
+  .lvl:hover{border-color:var(--ink-dim);color:var(--ink)}
+  .lvl.sel{background:var(--acc-dim);border-color:var(--acc-dim);color:#04130a;font-weight:700}
+  .lvl.sel-amber{background:var(--amber);border-color:var(--amber);color:#1a1300;font-weight:700}
+  .lvl.sel-red{background:var(--red);border-color:var(--red);color:#1a0302;font-weight:700}
+
+  .stu-block{border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:12px;background:var(--panel)}
+  .stu-block .stu-head{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
+  .stu-block .stu-head .nm{font-weight:600}
+  .stu-block .stu-head .sc{margin-left:auto;font-family:var(--mono);color:var(--acc)}
+  .comment-in{width:100%;margin-top:10px;background:var(--bg);border:1px solid var(--line);color:var(--ink);padding:8px 10px;border-radius:var(--r);font-size:13px}
+  .comment-in:focus{outline:none;border-color:var(--acc)}
+  .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .chip{font-size:12px;padding:4px 9px;border-radius:20px;background:var(--bg);border:1px solid var(--line);color:var(--ink-dim)}
+  .chip:hover{border-color:var(--acc);color:var(--acc)}
+
+  .q-grid{display:flex;gap:8px;align-items:center}
+  .qbtn{width:34px;height:34px;border-radius:8px;background:var(--bg);border:1px solid var(--line);color:var(--ink-faint);font-family:var(--mono);font-size:13px;display:flex;align-items:center;justify-content:center;transition:.12s}
+  .qbtn:hover{border-color:var(--acc)}
+  .qbtn.on{background:var(--acc-dim);border-color:var(--acc-dim);color:#04130a;font-weight:700}
+
+  .flash{position:fixed;bottom:20px;right:20px;background:var(--acc-dim);color:#04130a;padding:10px 16px;border-radius:var(--r);font-weight:600;font-size:13px;opacity:0;transform:translateY(10px);transition:.25s;z-index:300;font-family:var(--mono)}
+  .flash.show{opacity:1;transform:translateY(0)}
+  .flash.bad{background:var(--red);color:#fff}
+
+  .empty{text-align:center;color:var(--ink-faint);padding:50px 20px;font-size:14px}
+  .muted{color:var(--ink-dim);font-size:13px}
+  .hidden{display:none!important}
+  .spin{display:inline-block;width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--acc);border-radius:50%;animation:sp .7s linear infinite;vertical-align:middle}
+  @keyframes sp{to{transform:rotate(360deg)}}
+
+  .overlay{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:200;display:flex;align-items:center;justify-content:center;padding:20px}
+  .modal{max-width:640px;width:100%;max-height:88vh;overflow:auto;margin:0}
+
+  @media(max-width:760px){
+    .layout{flex-direction:column}
+    .side{width:100%;border-right:none;border-bottom:1px solid var(--line);display:flex;flex-wrap:wrap;gap:4px}
+    .side h4{width:100%}
+    main{padding:16px 12px}
+  }
+</style>
+</head>
+<body>
+
+<!-- ============ LOGIN ============ -->
+<div id="authScreen" class="auth-wrap">
+  <div class="auth-card">
+    <div class="brand">lab_tracker<span class="blink">_</span></div>
+    <div class="auth-sub">Sign in with the account your admin gave you.</div>
+    <div id="authErr" class="err hidden"></div>
+    <div class="field"><label>Email</label><input id="authEmail" type="email" autocomplete="username" placeholder="you@university.edu"></div>
+    <div class="field"><label>Password</label><input id="authPass" type="password" autocomplete="current-password" placeholder="••••••••"></div>
+    <button id="authBtn" class="btn primary">Sign in</button>
+  </div>
+</div>
+
+<!-- ============ FIRST-RUN ADMIN ============ -->
+<div id="setupScreen" class="auth-wrap hidden">
+  <div class="auth-card">
+    <div class="brand">lab_tracker<span class="blink">_</span></div>
+    <div class="auth-sub">No admin exists yet. Create the administrator account.</div>
+    <div id="setupErr" class="err hidden"></div>
+    <div class="field"><label>Admin name</label><input id="setupName" placeholder="e.g. Dr. Rahman"></div>
+    <div class="field"><label>Email</label><input id="setupEmail" type="email" placeholder="admin@university.edu"></div>
+    <div class="field"><label>Password</label><input id="setupPass" type="password" placeholder="at least 6 characters"></div>
+    <button id="setupBtn" class="btn primary">Create admin account</button>
+  </div>
+</div>
+
+<!-- ============ APP ============ -->
+<div id="app" class="hidden">
+  <div class="topbar">
+    <div class="brand">lab_tracker<span class="blink">_</span></div>
+    <div class="spacer"></div>
+    <span id="whoami" class="who"></span>
+    <button id="logoutBtn" class="btn ghost">Sign out</button>
+  </div>
+
+  <div class="layout">
+    <nav class="side">
+      <h4>Semester</h4>
+      <div style="padding:0 4px 6px"><select class="inline-input" id="semSel" style="width:100%"></select></div>
+      <div class="navitem adminOnly" id="addSemBtn" style="color:var(--blue)"><span class="ic">+</span> New semester</div>
+
+      <h4>Views</h4>
+      <div class="navitem" data-view="lab"><span class="ic">▣</span> Lab performance</div>
+      <div class="navitem" data-view="lecture"><span class="ic">?</span> Lecture participation</div>
+      <div class="navitem" data-view="overview"><span class="ic">Σ</span> Overview &amp; export</div>
+      <div class="navitem adminOnly" data-view="lecturers"><span class="ic">☺</span> Lecturers</div>
+      <div class="navitem adminOnly" data-view="settings"><span class="ic">⚙</span> Settings</div>
+
+      <h4>Classes</h4>
+      <div id="classList" class="classlist"></div>
+      <div class="navitem adminOnly" id="addClassBtn" style="color:var(--blue)"><span class="ic">+</span> New class</div>
+    </nav>
+
+    <main id="main"></main>
+  </div>
+</div>
+
+<div id="flash" class="flash">saved ✓</div>
+
+<script type="module">
+import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  getAuth, onAuthStateChanged, signInWithEmailAndPassword,
+  createUserWithEmailAndPassword, signOut
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import {
+  getFirestore, doc, getDoc, setDoc, deleteDoc,
+  collection, getDocs, query, where, onSnapshot, serverTimestamp
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCczjy50-XAc5IW6gttrmfMk5E5Ot2nXFE",
+  authDomain: "ict946progress.firebaseapp.com",
+  projectId: "ict946progress",
+  storageBucket: "ict946progress.firebasestorage.app",
+  messagingSenderId: "685694600743",
+  appId: "1:685694600743:web:8635445bcbd97323a93002",
+  measurementId: "G-GC0MLCHZ2D"
+};
+
+const fb = initializeApp(firebaseConfig);
+const auth = getAuth(fb);
+const db = getFirestore(fb);
+
+/* ---------- defaults ---------- */
+const DEFAULT_LAB_LEVELS = [
+  {id:"l1", label:"Fully completed", lo:90, hi:100},
+  {id:"l2", label:"90–80%",          lo:80, hi:90},
+  {id:"l3", label:"80–70%",          lo:70, hi:80},
+  {id:"l4", label:"70–50%",          lo:50, hi:70},
+  {id:"l5", label:"50–40%",          lo:40, hi:50},
+  {id:"l6", label:"40–30%",          lo:30, hi:40},
+  {id:"l7", label:"Partially completed", lo:15, hi:30},
+  {id:"l8", label:"No effort",       lo:5,  hi:10},
+  {id:"l9", label:"Absent",          lo:0,  hi:0},
+];
+const DEFAULT_COMMENTS = [
+  "Excellent independent work","Good progress, minor guidance needed",
+  "Needed significant help","Struggled with core task",
+  "No effort shown","Absent","Late but completed",
+];
+const WEEKS = 10;
+
+function levelClass(l){const m=(l.lo+l.hi)/2;return m>=65?"sel":m>=35?"sel-amber":"sel-red";}
+function levelMark(l,total){return +(((l.lo+l.hi)/2/100)*total).toFixed(2);}
+
+/* ---------- state ---------- */
+let UID=null, EMAIL=null, ROLE=null, MYNAME=null;
+let settings=null;
+let semesters=[], activeSemId=null;
+let classes=[], activeClassId=null;
+let activeView="lab", activeWeek=1;
+let students=[], labData={}, lecData={};
+let unsubStudents=null;
+let filterState={q:"",metric:"combined",band:"all"};
+let viewFilter={q:"",band:"all"};
+
+/* ---------- helpers ---------- */
+const $=s=>document.querySelector(s);
+const main=$("#main");
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+function flash(msg="saved ✓",bad=false){const f=$("#flash");f.textContent=msg;f.classList.toggle("bad",bad);f.classList.add("show");clearTimeout(f._t);f._t=setTimeout(()=>f.classList.remove("show"),1600);}
+const isAdmin=()=>ROLE==="admin";
+const sCol=(...p)=>collection(db,"semesters",activeSemId,...p);
+const sDoc=(...p)=>doc(db,"semesters",activeSemId,...p);
+
+/* ====================================================
+   AUTH
+==================================================== */
+$("#authPass").addEventListener("keydown",e=>{if(e.key==="Enter")$("#authBtn").click();});
+$("#authBtn").onclick=async()=>{
+  const email=$("#authEmail").value.trim(), pass=$("#authPass").value;
+  const errBox=$("#authErr"); errBox.classList.add("hidden");
+  if(!email||!pass){errBox.textContent="Enter your email and password.";errBox.classList.remove("hidden");return;}
+  $("#authBtn").disabled=true;
+  try{ await signInWithEmailAndPassword(auth,email,pass); }
+  catch(e){ errBox.textContent=friendlyAuthError(e.code); errBox.classList.remove("hidden"); }
+  $("#authBtn").disabled=false;
+};
+$("#logoutBtn").onclick=()=>signOut(auth);
+
+$("#setupBtn").onclick=async()=>{
+  const name=$("#setupName").value.trim(), email=$("#setupEmail").value.trim(), pass=$("#setupPass").value;
+  const errBox=$("#setupErr"); errBox.classList.add("hidden");
+  if(!name||!email||!pass){errBox.textContent="Fill in all three fields.";errBox.classList.remove("hidden");return;}
+  $("#setupBtn").disabled=true;
+  try{
+    const cred=await createUserWithEmailAndPassword(auth,email,pass);
+    await setDoc(doc(db,"users",cred.user.uid),{role:"admin",email,name,created:serverTimestamp()});
+    await setDoc(doc(db,"meta","bootstrap"),{adminCreated:true});
+  }catch(e){ errBox.textContent=friendlyAuthError(e.code); errBox.classList.remove("hidden"); $("#setupBtn").disabled=false; }
+};
+
+function friendlyAuthError(code){
+  return ({
+    "auth/invalid-email":"That email address looks invalid.",
+    "auth/missing-password":"Enter a password.",
+    "auth/weak-password":"Password must be at least 6 characters.",
+    "auth/email-already-in-use":"An account already exists for that email.",
+    "auth/invalid-credential":"Email or password is incorrect.",
+    "auth/user-not-found":"No account found for that email.",
+    "auth/wrong-password":"Incorrect password.",
+    "auth/network-request-failed":"Network error — check your connection."
+  })[code] || "Could not complete that — please try again.";
+}
+
+onAuthStateChanged(auth, async user=>{
+  if(user){
+    UID=user.uid; EMAIL=user.email;
+    let uSnap=await getDoc(doc(db,"users",UID));
+    if(!uSnap.exists()){ await new Promise(r=>setTimeout(r,600)); uSnap=await getDoc(doc(db,"users",UID)); }
+    if(!uSnap.exists()){ flash("No profile found for this account",true); await signOut(auth); return; }
+    ROLE=uSnap.data().role; MYNAME=uSnap.data().name;
+
+    $("#authScreen").classList.add("hidden");
+    $("#setupScreen").classList.add("hidden");
+    $("#app").classList.remove("hidden");
+    $("#whoami").innerHTML=`${esc(MYNAME||EMAIL)}<span class="role ${ROLE}">${ROLE}</span>`;
+    document.querySelectorAll(".adminOnly").forEach(el=>el.classList.toggle("hidden",!isAdmin()));
+    if(!isAdmin() && (activeView==="settings"||activeView==="lecturers")) activeView="lab";
+    await bootstrap();
+  }else{
+    UID=null;ROLE=null;
+    if(unsubStudents){unsubStudents();unsubStudents=null;}
+    $("#app").classList.add("hidden");
+    const bm=await getDoc(doc(db,"meta","bootstrap")).catch(()=>null);
+    if(bm && bm.exists() && bm.data().adminCreated){
+      $("#setupScreen").classList.add("hidden");
+      $("#authScreen").classList.remove("hidden");
+    }else{
+      $("#authScreen").classList.add("hidden");
+      $("#setupScreen").classList.remove("hidden");
+    }
+  }
+});
+
+/* ====================================================
+   BOOTSTRAP
+==================================================== */
+async function bootstrap(){
+  const sSnap=await getDoc(doc(db,"config","settings"));
+  if(sSnap.exists()) settings=sSnap.data();
+  else{
+    settings={labTotal:10,lectureTotal:10,labLevels:DEFAULT_LAB_LEVELS,comments:DEFAULT_COMMENTS};
+    if(isAdmin()) await setDoc(doc(db,"config","settings"),settings);
+  }
+  await loadSemesters();
+  bindNav();
+  render();
+}
+
+async function loadSemesters(){
+  const snap=await getDocs(collection(db,"semesters"));
+  semesters=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.name||"").localeCompare(a.name||""));
+  const sel=$("#semSel");
+  if(!semesters.length){ sel.innerHTML=`<option>— none —</option>`; activeSemId=null; }
+  else{
+    if(!activeSemId || !semesters.find(s=>s.id===activeSemId)) activeSemId=semesters[0].id;
+    sel.innerHTML=semesters.map(s=>`<option value="${s.id}" ${s.id===activeSemId?'selected':''}>${esc(s.name)}</option>`).join("");
+  }
+  sel.onchange=async()=>{activeSemId=sel.value;activeClassId=null;await loadClasses();render();};
+  await loadClasses();
+}
+
+async function loadClasses(){
+  classes=[];
+  if(!activeSemId){renderClassList();return;}
+  const qy = isAdmin() ? sCol("classes") : query(sCol("classes"), where("lecturerUid","==",UID));
+  const snap=await getDocs(qy);
+  classes=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.name||"").localeCompare(b.name||""));
+  if(classes.length && (!activeClassId || !classes.find(c=>c.id===activeClassId))) activeClassId=classes[0].id;
+  if(!classes.length) activeClassId=null;
+  renderClassList();
+  if(activeClassId) await openClass(activeClassId);
+}
+
+function renderClassList(){
+  const el=$("#classList");
+  if(!classes.length){el.innerHTML='<div class="muted" style="padding:6px 12px">No classes</div>';return;}
+  el.innerHTML=classes.map(c=>`<div class="navitem ${c.id===activeClassId?'active':''}" data-class="${c.id}"><span class="ic">#</span> ${esc(c.name)}</div>`).join("");
+  el.querySelectorAll("[data-class]").forEach(n=>n.onclick=async()=>{activeClassId=n.dataset.class;await openClass(activeClassId);renderClassList();render();});
+}
+
+async function openClass(cid){
+  if(unsubStudents){unsubStudents();unsubStudents=null;}
+  students=[];labData={};lecData={};
+  unsubStudents=onSnapshot(sCol("classes",cid,"students"),snap=>{
+    students=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.name||"").localeCompare(b.name||""));
+    if(["lab","lecture","overview"].includes(activeView)) render();
+  });
+  await loadAssessments(cid);
+}
+async function loadAssessments(cid){
+  labData={};lecData={};
+  (await getDocs(sCol("classes",cid,"lab"))).forEach(d=>labData[d.id]=d.data());
+  (await getDocs(sCol("classes",cid,"lecture"))).forEach(d=>lecData[d.id]=d.data());
+}
+
+/* ====================================================
+   NAV + semester/class CRUD
+==================================================== */
+function bindNav(){
+  document.querySelectorAll(".navitem[data-view]").forEach(n=>n.onclick=()=>{activeView=n.dataset.view;render();});
+  $("#addSemBtn").onclick=async()=>{
+    if(!isAdmin())return;
+    const name=prompt("Semester name (e.g. 2025 — Semester 1):"); if(!name)return;
+    const id="sem_"+Date.now();
+    await setDoc(doc(db,"semesters",id),{name,created:Date.now()});
+    activeSemId=id;activeClassId=null;await loadSemesters();render();flash("semester added ✓");
+  };
+  $("#addClassBtn").onclick=()=>{
+    if(!isAdmin())return;
+    if(!activeSemId){flash("Create a semester first",true);return;}
+    openClassEditor();
+  };
+}
+
+/* ====================================================
+   RENDER ROUTER
+==================================================== */
+function render(){
+  document.querySelectorAll(".navitem[data-view]").forEach(n=>n.classList.toggle("active",n.dataset.view===activeView));
+  if(activeView==="lecturers" && isAdmin()) return renderLecturers();
+  if(activeView==="settings" && isAdmin()) return renderSettings();
+  if(!activeSemId){
+    main.innerHTML=`<div class="empty">No semesters yet.${isAdmin()?'<br><br><button class="btn primary" onclick="document.getElementById(\'addSemBtn\').click()">Create a semester</button>':'<br><br>Ask your admin to set one up.'}</div>`;
+    return;
+  }
+  if(!classes.length){
+    main.innerHTML=`<div class="empty">${isAdmin()?'No classes in this semester.<br><br><button class="btn primary" onclick="document.getElementById(\'addClassBtn\').click()">Create a class</button>':'No classes in this semester are assigned to you.<br><br>Ask your admin to assign one.'}</div>`;
+    return;
+  }
+  if(activeView==="lab") renderLab();
+  else if(activeView==="lecture") renderLecture();
+  else if(activeView==="overview") renderOverview();
+  else renderLab();
+}
+
+function classHead(title,sub){
+  const cls=classes.find(c=>c.id===activeClassId), sem=semesters.find(s=>s.id===activeSemId);
+  return `<div class="page-head"><h1>${title}</h1>
+    <span class="sub">${sem?esc(sem.name)+' · ':''}${cls?('# '+esc(cls.name)):''} · ${esc(sub)}</span>
+    <div class="spacer"></div>
+    ${isAdmin()?`<button class="btn ghost sm" id="editClassBtn">Edit class</button><button class="btn ghost sm" id="manageStudentsBtn">Manage students</button>`:''}
+  </div>`;
+}
+function bindHeadActions(){
+  const e=$("#editClassBtn"); if(e)e.onclick=()=>openClassEditor(activeClassId);
+  const m=$("#manageStudentsBtn"); if(m)m.onclick=openStudentManager;
+}
+function weekTabs(map){
+  let h='<div class="week-tabs">';
+  for(let w=1;w<=WEEKS;w++){
+    const some=students.some(s=>map[s.id]&&map[s.id][w]!=null);
+    h+=`<button class="week-tab ${w===activeWeek?'active':''} ${some?'done':''}" data-w="${w}">W${w}</button>`;
+  }
+  return h+'</div>';
+}
+function bindWeekTabs(){document.querySelectorAll(".week-tab").forEach(t=>t.onclick=()=>{activeWeek=+t.dataset.w;render();});}
+
+function filterBar(){
+  return `<div class="card"><h3>Filter students</h3><div class="row">
+    <input class="inline-input" id="vfSearch" placeholder="Search name / ID" value="${esc(viewFilter.q)}" style="flex:1;min-width:200px">
+    <select class="inline-input" id="vfBand">
+      <option value="all" ${viewFilter.band==='all'?'selected':''}>All students</option>
+      <option value="lt40" ${viewFilter.band==='lt40'?'selected':''}>This week below 40%</option>
+      <option value="lt50" ${viewFilter.band==='lt50'?'selected':''}>This week below 50%</option>
+      <option value="lt70" ${viewFilter.band==='lt70'?'selected':''}>This week below 70%</option>
+      <option value="gte70" ${viewFilter.band==='gte70'?'selected':''}>This week 70%+</option>
+      <option value="unmarked" ${viewFilter.band==='unmarked'?'selected':''}>Not yet marked</option>
+    </select>
+  </div></div>`;
+}
+function bindFilterBar(){
+  const s=$("#vfSearch"); if(!s)return; let t;
+  s.oninput=()=>{clearTimeout(t);t=setTimeout(()=>{viewFilter.q=s.value;render();},250);};
+  $("#vfBand").onchange=e=>{viewFilter.band=e.target.value;render();};
+}
+function weekPct(s,kind){
+  if(kind==="lab"){
+    const r=labData[s.id]&&labData[s.id][activeWeek];
+    if(!r||!r.levelId)return null;
+    const lvl=settings.labLevels.find(l=>l.id===r.levelId);
+    return lvl?Math.round((levelMark(lvl,settings.labTotal)/settings.labTotal)*100):0;
+  }else{
+    const r=lecData[s.id]&&lecData[s.id][activeWeek];
+    if(!r||r.answered==null)return null;
+    const asked=(lecData.__meta&&lecData.__meta[activeWeek]&&lecData.__meta[activeWeek].asked)||3;
+    return asked?Math.round((r.answered/asked)*100):0;
+  }
+}
+function filteredStudents(kind){
+  const q=(viewFilter.q||"").trim().toLowerCase();
+  return students.filter(s=>{
+    if(q && !`${s.name} ${s.studentId||''}`.toLowerCase().includes(q)) return false;
+    if(viewFilter.band==="all") return true;
+    const p=weekPct(s,kind);
+    if(viewFilter.band==="unmarked") return p==null;
+    if(p==null) return false;
+    if(viewFilter.band==="lt40") return p<40;
+    if(viewFilter.band==="lt50") return p<50;
+    if(viewFilter.band==="lt70") return p<70;
+    if(viewFilter.band==="gte70") return p>=70;
+    return true;
+  });
+}
+
+/* ====================================================
+   LAB VIEW
+==================================================== */
+function renderLab(){
+  if(!students.length){
+    main.innerHTML=classHead("Lab performance","week "+activeWeek)+`<div class="empty">No students in this class yet.${isAdmin()?'<br><br><button class="btn primary" id="ms2">Add students</button>':''}</div>`;
+    bindHeadActions();const b=$("#ms2");if(b)b.onclick=openStudentManager;return;
+  }
+  let h=classHead("Lab performance","week "+activeWeek);
+  h+=`<p class="muted" style="margin-bottom:14px">Observe each student's hands-on work, then pick a completion level. Mark = level midpoint × ${settings.labTotal}.</p>`;
+  h+=weekTabs(labData)+filterBar();
+  const list=filteredStudents("lab");
+  if(!list.length) h+=`<div class="empty">No students match this filter.</div>`;
+  list.forEach(s=>{
+    const rec=(labData[s.id]&&labData[s.id][activeWeek])||{};
+    const lvl=settings.labLevels.find(l=>l.id===rec.levelId);
+    const mark=lvl?levelMark(lvl,settings.labTotal):null;
+    h+=`<div class="stu-block" data-stu="${s.id}">
+      <div class="stu-head"><span class="nm">${esc(s.name)}</span>${s.studentId?`<span class="muted">${esc(s.studentId)}</span>`:''}
+        <span class="sc">${mark!=null?mark+' / '+settings.labTotal:'—'}</span></div>
+      <div class="levels">${settings.labLevels.map(l=>`<button class="lvl ${l.id===rec.levelId?levelClass(l):''}" data-lvl="${l.id}">${esc(l.label)}</button>`).join("")}</div>
+      <input class="comment-in" placeholder="Comment (optional)" value="${esc(rec.comment||'')}">
+      <div class="chips">${settings.comments.map(c=>`<button class="chip" data-chip="${esc(c)}">${esc(c)}</button>`).join("")}</div>
+    </div>`;
+  });
+  main.innerHTML=h;
+  bindHeadActions();bindWeekTabs();bindFilterBar();
+  main.querySelectorAll(".stu-block").forEach(block=>{
+    const sid=block.dataset.stu;
+    block.querySelectorAll(".lvl").forEach(btn=>btn.onclick=()=>{
+      const id=btn.dataset.lvl;
+      block.querySelectorAll(".lvl").forEach(b=>b.className="lvl");
+      const lvl=settings.labLevels.find(l=>l.id===id);
+      btn.classList.add(levelClass(lvl));
+      block.querySelector(".sc").textContent=levelMark(lvl,settings.labTotal)+" / "+settings.labTotal;
+      saveLab(sid,{levelId:id,comment:block.querySelector(".comment-in").value});
+    });
+    const cin=block.querySelector(".comment-in");
+    cin.onblur=()=>{const rec=(labData[sid]&&labData[sid][activeWeek])||{};if(rec.levelId||cin.value)saveLab(sid,{levelId:rec.levelId||null,comment:cin.value});};
+    block.querySelectorAll(".chip").forEach(ch=>ch.onclick=()=>{cin.value=ch.dataset.chip;cin.onblur();});
+  });
+}
+async function saveLab(sid,rec){if(!labData[sid])labData[sid]={};labData[sid][activeWeek]=rec;await setDoc(sDoc("classes",activeClassId,"lab",sid),labData[sid]);flash();}
+
+/* ====================================================
+   LECTURE VIEW
+==================================================== */
+function renderLecture(){
+  if(!students.length){
+    main.innerHTML=classHead("Lecture participation","week "+activeWeek)+`<div class="empty">No students in this class yet.${isAdmin()?'<br><br><button class="btn primary" id="ms2">Add students</button>':''}</div>`;
+    bindHeadActions();const b=$("#ms2");if(b)b.onclick=openStudentManager;return;
+  }
+  const wm=(lecData.__meta&&lecData.__meta[activeWeek])||{asked:3};
+  let asked=wm.asked??3;
+  let h=classHead("Lecture participation","week "+activeWeek);
+  h+=`<div class="card"><div class="row">
+    <span class="muted">Questions asked this week:</span>
+    <select class="inline-input" id="askedSel">${[1,2,3,4,5].map(n=>`<option value="${n}" ${n===asked?'selected':''}>${n}</option>`).join("")}</select>
+    <span class="muted">Mark = answered ÷ asked × ${settings.lectureTotal}</span></div></div>`;
+  h+=weekTabs(lecData)+filterBar();
+  const list=filteredStudents("lecture");
+  h+=`<table><thead><tr><th>Student</th><th>Answered</th><th class="num">Mark</th></tr></thead><tbody>`;
+  if(!list.length) h+=`<tr><td colspan="3" class="muted">No students match this filter.</td></tr>`;
+  list.forEach(s=>{
+    const rec=(lecData[s.id]&&lecData[s.id][activeWeek])||{answered:0};
+    const ans=rec.answered||0, mark=asked?+((ans/asked)*settings.lectureTotal).toFixed(2):0;
+    h+=`<tr data-stu="${s.id}"><td class="name">${esc(s.name)}</td>
+      <td><div class="q-grid">${Array.from({length:asked},(_,i)=>`<button class="qbtn ${i<ans?'on':''}" data-n="${i+1}">${i+1}</button>`).join("")}</div></td>
+      <td class="num markcell">${mark} / ${settings.lectureTotal}</td></tr>`;
+  });
+  h+=`</tbody></table>`;
+  main.innerHTML=h;
+  bindHeadActions();bindWeekTabs();bindFilterBar();
+  $("#askedSel").onchange=async e=>{
+    asked=+e.target.value;
+    if(!lecData.__meta)lecData.__meta={};
+    lecData.__meta[activeWeek]={asked};
+    await setDoc(sDoc("classes",activeClassId,"lecture","__meta"),lecData.__meta);
+    render();
+  };
+  main.querySelectorAll("tr[data-stu]").forEach(tr=>{
+    const sid=tr.dataset.stu;
+    tr.querySelectorAll(".qbtn").forEach(btn=>btn.onclick=()=>{
+      const n=+btn.dataset.n;
+      const rec=(lecData[sid]&&lecData[sid][activeWeek])||{answered:0};
+      const na=rec.answered===n?n-1:n;
+      tr.querySelectorAll(".qbtn").forEach((b,i)=>b.classList.toggle("on",i<na));
+      tr.querySelector(".markcell").textContent=(asked?+((na/asked)*settings.lectureTotal).toFixed(2):0)+" / "+settings.lectureTotal;
+      saveLec(sid,{answered:na});
+    });
+  });
+}
+async function saveLec(sid,rec){if(!lecData[sid])lecData[sid]={};lecData[sid][activeWeek]=rec;await setDoc(sDoc("classes",activeClassId,"lecture",sid),lecData[sid]);flash();}
+
+/* ====================================================
+   OVERVIEW + EXPORT
+==================================================== */
+function computeTotals(){
+  const maxLab=WEEKS*settings.labTotal, maxLec=WEEKS*settings.lectureTotal;
+  return students.map(s=>{
+    const labW=[],lecW=[];let labSum=0,lecSum=0;
+    for(let w=1;w<=WEEKS;w++){
+      const lr=labData[s.id]&&labData[s.id][w];
+      if(lr&&lr.levelId){const lvl=settings.labLevels.find(l=>l.id===lr.levelId);const m=lvl?levelMark(lvl,settings.labTotal):0;labW.push(m);labSum+=m;}else labW.push(null);
+      const er=lecData[s.id]&&lecData[s.id][w];
+      const asked=(lecData.__meta&&lecData.__meta[w]&&lecData.__meta[w].asked)||3;
+      if(er&&er.answered!=null){const m=asked?+((er.answered/asked)*settings.lectureTotal).toFixed(2):0;lecW.push(m);lecSum+=m;}else lecW.push(null);
+    }
+    return {student:s,labW,lecW,labTotal:+labSum.toFixed(2),lecTotal:+lecSum.toFixed(2),grand:+(labSum+lecSum).toFixed(2),
+      labPct:maxLab?Math.round((labSum/maxLab)*100):0, lecPct:maxLec?Math.round((lecSum/maxLec)*100):0};
+  });
+}
+function matchesFilter(r){
+  const q=(filterState.q||"").trim().toLowerCase();
+  if(q && !`${r.student.name} ${r.student.studentId||''} ${r.student.email||''}`.toLowerCase().includes(q)) return false;
+  const combined=Math.round(((r.labTotal+r.lecTotal)/((WEEKS*settings.labTotal)+(WEEKS*settings.lectureTotal)||1))*100);
+  const v=filterState.metric==='lab'?r.labPct:filterState.metric==='lecture'?r.lecPct:combined;
+  switch(filterState.band){case"lt40":return v<40;case"lt50":return v<50;case"lt70":return v<70;case"gte70":return v>=70;default:return true;}
+}
+function renderOverview(){
+  if(!students.length){main.innerHTML=classHead("Overview & export","all weeks")+`<div class="empty">No students yet.</div>`;bindHeadActions();return;}
+  const rows=computeTotals();
+  const maxLab=WEEKS*settings.labTotal, maxLec=WEEKS*settings.lectureTotal;
+  let h=classHead("Overview & export","all weeks");
+  h+=`<div class="card"><h3>Filter</h3><div class="row">
+    <input class="inline-input" id="ovSearch" placeholder="Search name / ID / email" value="${esc(filterState.q)}" style="flex:1;min-width:200px">
+    <select class="inline-input" id="ovMetric">
+      <option value="combined" ${filterState.metric==='combined'?'selected':''}>Combined %</option>
+      <option value="lab" ${filterState.metric==='lab'?'selected':''}>Lab %</option>
+      <option value="lecture" ${filterState.metric==='lecture'?'selected':''}>Lecture %</option>
+    </select>
+    <select class="inline-input" id="ovBand">
+      <option value="all" ${filterState.band==='all'?'selected':''}>All students</option>
+      <option value="lt40" ${filterState.band==='lt40'?'selected':''}>Below 40%</option>
+      <option value="lt50" ${filterState.band==='lt50'?'selected':''}>Below 50%</option>
+      <option value="lt70" ${filterState.band==='lt70'?'selected':''}>Below 70%</option>
+      <option value="gte70" ${filterState.band==='gte70'?'selected':''}>70% and above</option>
+    </select>
+  </div></div>`;
+  const frows=rows.filter(matchesFilter);
+  h+=`<div class="row" style="margin-bottom:16px">
+    <button class="btn primary" id="csvBtn">⬇ Export CSV (${frows.length})</button>
+    ${isAdmin()?`<button class="btn" id="csvSemBtn">⬇ Export whole semester</button>`:''}
+    <button class="btn" id="emailBtn">✉ Email these ${frows.length}</button>
+    <span class="muted">Lab max ${maxLab} · Lecture max ${maxLec} · showing ${frows.length}/${rows.length}</span>
+  </div>`;
+  h+=`<div class="card" style="overflow-x:auto"><table><thead><tr>
+    <th>Student</th><th>ID</th><th class="num">Lab</th><th>Lab %</th><th class="num">Lecture</th><th>Lec %</th><th class="num">Combined</th><th></th></tr></thead><tbody>`;
+  if(!frows.length) h+=`<tr><td colspan="8" class="muted">No students match this filter.</td></tr>`;
+  frows.forEach(r=>{
+    const lc=r.labPct>=70?"green":r.labPct>=40?"amber":"red", ec=r.lecPct>=70?"green":r.lecPct>=40?"amber":"red";
+    h+=`<tr><td class="name">${esc(r.student.name)}</td><td class="muted">${esc(r.student.studentId||'')}</td>
+      <td class="num">${r.labTotal}/${maxLab}</td><td><span class="pill ${lc}">${r.labPct}%</span></td>
+      <td class="num">${r.lecTotal}/${maxLec}</td><td><span class="pill ${ec}">${r.lecPct}%</span></td>
+      <td class="num"><strong>${r.grand}</strong></td>
+      <td style="text-align:right">${r.student.email?`<button class="btn ghost sm" data-email="${r.student.id}">✉</button>`:`<span class="muted">—</span>`}</td></tr>`;
+  });
+  h+=`</tbody></table></div>`;
+  h+=weekTable("Per-week lab marks",frows,"labW")+weekTable("Per-week lecture marks",frows,"lecW");
+  main.innerHTML=h;
+  bindHeadActions();
+  $("#csvBtn").onclick=()=>exportCSV(frows);
+  if($("#csvSemBtn")) $("#csvSemBtn").onclick=exportSemester;
+  $("#emailBtn").onclick=()=>emailStudents(frows,maxLab,maxLec);
+  const reF=()=>{filterState.q=$("#ovSearch").value;filterState.metric=$("#ovMetric").value;filterState.band=$("#ovBand").value;renderOverview();};
+  let st;$("#ovSearch").oninput=()=>{clearTimeout(st);st=setTimeout(reF,250);};
+  $("#ovMetric").onchange=reF;$("#ovBand").onchange=reF;
+  main.querySelectorAll("[data-email]").forEach(b=>b.onclick=()=>emailStudents([rows.find(x=>x.student.id===b.dataset.email)],maxLab,maxLec));
+}
+function weekTable(title,rows,key){
+  let h=`<div class="card" style="overflow-x:auto"><h3>${title}</h3><table><thead><tr><th>Student</th>${Array.from({length:WEEKS},(_,i)=>`<th class="num">W${i+1}</th>`).join("")}</tr></thead><tbody>`;
+  rows.forEach(r=>h+=`<tr><td class="name">${esc(r.student.name)}</td>${r[key].map(m=>`<td class="num">${m==null?'·':m}</td>`).join("")}</tr>`);
+  return h+`</tbody></table></div>`;
+}
+function csvFromRows(rows,clsName,semName){
+  const maxLab=WEEKS*settings.labTotal,maxLec=WEEKS*settings.lectureTotal;
+  const head=["Semester","Class","Name","Student ID","Email"];
+  for(let w=1;w<=WEEKS;w++)head.push(`Lab W${w}`); head.push("Lab total","Lab max","Lab %");
+  for(let w=1;w<=WEEKS;w++)head.push(`Lec W${w}`); head.push("Lecture total","Lecture max","Lecture %","Combined total");
+  const lines=[head];
+  rows.forEach(r=>{
+    const line=[semName,clsName,r.student.name,r.student.studentId||"",r.student.email||""];
+    r.labW.forEach(m=>line.push(m==null?"":m));line.push(r.labTotal,maxLab,r.labPct);
+    r.lecW.forEach(m=>line.push(m==null?"":m));line.push(r.lecTotal,maxLec,r.lecPct,r.grand);
+    lines.push(line);
+  });
+  return lines.map(row=>row.map(c=>{const s=String(c);return /[",\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s;}).join(",")).join("\n");
+}
+function exportCSV(rows){
+  const cls=classes.find(c=>c.id===activeClassId), sem=semesters.find(s=>s.id===activeSemId);
+  downloadFile(csvFromRows(rows,cls?.name||"",sem?.name||""),`${(cls?.name||'class').replace(/[^\w]+/g,'_')}_marks.csv`,"text/csv");
+  flash("exported ✓");
+}
+async function exportSemester(){
+  if(!isAdmin())return;
+  flash("building semester export…");
+  const sem=semesters.find(s=>s.id===activeSemId);
+  const allClasses=(await getDocs(sCol("classes"))).docs.map(d=>({id:d.id,...d.data()}));
+  const keepClass=activeClassId, keepStudents=students, keepLab=labData, keepLec=lecData;
+  const blocks=[];
+  for(const c of allClasses){
+    const st=(await getDocs(sCol("classes",c.id,"students"))).docs.map(d=>({id:d.id,...d.data()}));
+    labData={};lecData={};
+    (await getDocs(sCol("classes",c.id,"lab"))).forEach(d=>labData[d.id]=d.data());
+    (await getDocs(sCol("classes",c.id,"lecture"))).forEach(d=>lecData[d.id]=d.data());
+    students=st.sort((a,b)=>(a.name||"").localeCompare(b.name||""));
+    blocks.push({clsName:c.name,rows:computeTotals()});
+  }
+  students=keepStudents;labData=keepLab;lecData=keepLec;activeClassId=keepClass;
+  let csv="";
+  blocks.forEach((blk,i)=>{const part=csvFromRows(blk.rows,blk.clsName,sem?.name||"");csv+=(i===0?part:part.split("\n").slice(1).join("\n"))+"\n";});
+  downloadFile(csv,`${(sem?.name||'semester').replace(/[^\w]+/g,'_')}_all_classes.csv`,"text/csv");
+  flash("semester exported ✓");
+}
+function downloadFile(content,filename,type){const blob=new Blob([content],{type});const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=filename;a.click();URL.revokeObjectURL(a.href);}
+function emailStudents(rowList,maxLab,maxLec){
+  const withEmail=rowList.filter(r=>r&&r.student.email);
+  if(!withEmail.length){flash("no email addresses",true);return;}
+  const cls=classes.find(c=>c.id===activeClassId);
+  if(withEmail.length===1){
+    const r=withEmail[0];
+    const subject=`${cls?cls.name+' — ':''}Your lab & lecture progress`;
+    const body=`Dear ${r.student.name},
+
+Progress update for ${cls?cls.name:'the unit'}:
+
+  Lab performance:       ${r.labTotal} / ${maxLab}  (${r.labPct}%)
+  Lecture participation: ${r.lecTotal} / ${maxLec}  (${r.lecPct}%)
+
+${r.labPct<50||r.lecPct<50
+ ? "Your current progress is below where we'd like it to be. Please come and see me so we can put a plan in place."
+ : "Keep up the good work — reach out anytime with questions."}
+
+Best regards,
+${MYNAME||EMAIL}`;
+    window.location.href=`mailto:${encodeURIComponent(r.student.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  }else{
+    const bcc=withEmail.map(r=>r.student.email).join(",");
+    const subject=`${cls?cls.name+' — ':''}Progress update`;
+    const body=`Hello,
+
+This is a progress update for ${cls?cls.name:'the unit'}. Please review your individual lab and lecture marks and come see me to discuss.
+
+Best regards,
+${MYNAME||EMAIL}`;
+    window.location.href=`mailto:?bcc=${encodeURIComponent(bcc)}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+    flash(`drafting to ${withEmail.length} ✓`);
+  }
+}
+
+/* ====================================================
+   CLASS EDITOR (admin)
+==================================================== */
+async function openClassEditor(cid){
+  if(!isAdmin())return;
+  const editing=classes.find(c=>c.id===cid);
+  const lecturers=(await getDocs(query(collection(db,"users"),where("role","==","lecturer")))).docs.map(d=>({uid:d.id,...d.data()}));
+  const ov=document.createElement("div");ov.className="overlay";
+  ov.innerHTML=`<div class="card modal">
+    <div class="page-head"><h1 style="font-size:18px">${editing?'Edit class':'New class'}</h1><div class="spacer"></div><button class="btn ghost" id="x">Close</button></div>
+    <div class="field"><label>Class name</label><input class="inline-input" id="cName" style="width:100%" value="${esc(editing?.name||'')}" placeholder="e.g. ICT946 — Group A"></div>
+    <div class="field"><label>Assigned lecturer</label>
+      <select class="inline-input" id="cLect" style="width:100%">
+        <option value="">— unassigned —</option>
+        ${lecturers.map(l=>`<option value="${l.uid}" ${editing?.lecturerUid===l.uid?'selected':''}>${esc(l.name||l.email)} (${esc(l.email)})</option>`).join("")}
+      </select>
+      ${lecturers.length?'':'<p class="muted" style="margin-top:6px">No lecturers yet — create them in the Lecturers view.</p>'}
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn primary" id="save">${editing?'Save changes':'Create class'}</button>
+      ${editing?`<button class="btn danger" id="del">Delete class</button>`:''}
+    </div>
+  </div>`;
+  document.body.appendChild(ov);
+  const close=()=>ov.remove();
+  ov.querySelector("#x").onclick=close;
+  ov.onclick=e=>{if(e.target===ov)close();};
+  ov.querySelector("#save").onclick=async()=>{
+    const name=ov.querySelector("#cName").value.trim();
+    if(!name){flash("Enter a class name",true);return;}
+    const lecturerUid=ov.querySelector("#cLect").value||null;
+    const id=editing?editing.id:("cls_"+Date.now());
+    await setDoc(sDoc("classes",id),{name,lecturerUid,created:editing?.created||Date.now()},{merge:true});
+    close();await loadClasses();if(!editing)activeClassId=id;render();flash("class saved ✓");
+  };
+  if(editing){
+    ov.querySelector("#del").onclick=async()=>{
+      if(!confirm(`Delete "${editing.name}" and ALL its students and marks? This cannot be undone.`))return;
+      for(const sub of ["students","lab","lecture"]){
+        const docs=(await getDocs(sCol("classes",editing.id,sub))).docs;
+        for(const d of docs) await deleteDoc(sDoc("classes",editing.id,sub,d.id));
+      }
+      await deleteDoc(sDoc("classes",editing.id));
+      close();activeClassId=null;await loadClasses();render();flash("class deleted ✓");
+    };
+  }
+}
+
+/* ====================================================
+   STUDENT MANAGER (admin)
+==================================================== */
+function openStudentManager(){
+  if(!isAdmin()){flash("Only the admin manages students",true);return;}
+  const ov=document.createElement("div");ov.className="overlay";
+  ov.innerHTML=`<div class="card modal">
+    <div class="page-head"><h1 style="font-size:18px">Manage students</h1><div class="spacer"></div><button class="btn ghost" id="x">Close</button></div>
+    <h3 style="font-size:12px;text-transform:uppercase;letter-spacing:.7px;color:var(--ink-dim);margin-bottom:8px">Import from CSV</h3>
+    <div class="row" style="margin-bottom:8px">
+      <input type="file" id="csvFile" accept=".csv,text/csv" class="inline-input" style="flex:1;min-width:220px">
+      <button class="btn" id="tmpl">Download template</button>
+    </div>
+    <div class="muted" style="margin-bottom:18px">Columns: <code>name, id, email</code>. Header row optional.</div>
+    <h3 style="font-size:12px;text-transform:uppercase;letter-spacing:.7px;color:var(--ink-dim);margin-bottom:8px">Or paste / add manually</h3>
+    <textarea class="inline-input" id="bulk" placeholder="One per line:  Name, ID, email@uni.edu" style="width:100%;min-height:74px;resize:vertical;margin-bottom:8px"></textarea>
+    <div class="row" style="margin-bottom:16px"><button class="btn primary" id="add">Add students</button></div>
+    <table><thead><tr><th>Name</th><th>ID</th><th>Email</th><th></th></tr></thead><tbody id="body"></tbody></table>
+  </div>`;
+  document.body.appendChild(ov);
+  const body=()=>{
+    ov.querySelector("#body").innerHTML=students.length?students.map(s=>`
+      <tr><td class="name">${esc(s.name)}</td><td class="muted">${esc(s.studentId||'')}</td><td class="muted">${esc(s.email||'')}</td>
+      <td style="text-align:right"><button class="btn ghost danger sm" data-del="${s.id}">Remove</button></td></tr>`).join("")
+      :`<tr><td colspan="4" class="muted">No students yet.</td></tr>`;
+    ov.querySelectorAll("[data-del]").forEach(b=>b.onclick=async()=>{
+      if(!confirm("Remove this student and their marks?"))return;
+      const sid=b.dataset.del;
+      await deleteDoc(sDoc("classes",activeClassId,"students",sid));
+      await deleteDoc(sDoc("classes",activeClassId,"lab",sid)).catch(()=>{});
+      await deleteDoc(sDoc("classes",activeClassId,"lecture",sid)).catch(()=>{});
+      delete labData[sid];delete lecData[sid];body();
+    });
+  };
+  body();
+  ov.querySelector("#x").onclick=()=>{ov.remove();render();};
+  ov.onclick=e=>{if(e.target===ov){ov.remove();render();}};
+  async function addRows(rows){
+    let n=0;
+    for(const r of rows){if(!r.name)continue;
+      const sid="s_"+Date.now()+"_"+Math.random().toString(36).slice(2,6);
+      await setDoc(sDoc("classes",activeClassId,"students",sid),{name:r.name,studentId:r.studentId||"",email:r.email||"",created:Date.now()});n++;}
+    flash(n+" added ✓");setTimeout(body,450);
+  }
+  ov.querySelector("#add").onclick=async()=>{
+    const raw=ov.querySelector("#bulk").value.trim();if(!raw)return;
+    await addRows(raw.split("\n").map(l=>l.trim()).filter(Boolean).map(ln=>{const[n,i,e]=parseCsvLine(ln);return{name:(n||"").trim(),studentId:(i||"").trim(),email:(e||"").trim()};}));
+    ov.querySelector("#bulk").value="";
+  };
+  ov.querySelector("#csvFile").onchange=async e=>{const f=e.target.files[0];if(!f)return;const rows=parseStudentCsv(await f.text());if(!rows.length){flash("no valid rows",true);return;}await addRows(rows);e.target.value="";};
+  ov.querySelector("#tmpl").onclick=()=>downloadFile("name,id,email\nJane Doe,2024001,jane@uni.edu\nJohn Smith,2024002,john@uni.edu\n","student_template.csv","text/csv");
+}
+function parseCsvLine(line){const out=[];let cur="",q=false;for(let i=0;i<line.length;i++){const c=line[i];if(q){if(c==='"'){if(line[i+1]==='"'){cur+='"';i++;}else q=false;}else cur+=c;}else{if(c==='"')q=true;else if(c===','){out.push(cur);cur="";}else cur+=c;}}out.push(cur);return out.map(s=>s.trim());}
+function parseStudentCsv(text){
+  const lines=text.split(/\r?\n/).map(l=>l.trim()).filter(Boolean);if(!lines.length)return[];
+  let start=0,idx={name:0,id:1,email:2};
+  const first=parseCsvLine(lines[0]).map(s=>s.toLowerCase());
+  if(first.some(h=>["name","id","student id","studentid","email","e-mail"].includes(h))){
+    start=1;const find=(...n)=>first.findIndex(h=>n.includes(h));
+    const ni=find("name","student name"),ii=find("id","student id","studentid"),ei=find("email","e-mail");
+    idx={name:ni>=0?ni:0,id:ii>=0?ii:1,email:ei>=0?ei:2};
+  }
+  const rows=[];for(let i=start;i<lines.length;i++){const c=parseCsvLine(lines[i]);const name=(c[idx.name]||"").trim();if(!name)continue;rows.push({name,studentId:(c[idx.id]||"").trim(),email:(c[idx.email]||"").trim()});}
+  return rows;
+}
+
+/* ====================================================
+   LECTURERS (admin) — accounts via Cloud Function
+==================================================== */
+async function renderLecturers(){
+  let h=`<div class="page-head"><h1>Lecturers</h1><span class="sub">create and manage lecturer accounts</span></div>`;
+  h+=`<div class="card"><h3>Add a lecturer</h3><div class="row">
+      <input class="inline-input" id="lName" placeholder="Full name" style="min-width:160px">
+      <input class="inline-input" id="lEmail" type="email" placeholder="email@university.edu" style="min-width:200px">
+      <input class="inline-input" id="lPass" placeholder="Temp password (min 6)" style="min-width:170px">
+      <button class="btn primary" id="lCreate">Create account</button>
+    </div>
+    <p class="muted" style="margin-top:10px">The lecturer signs in with this email and password on their phone. Share the credentials with them; they can change the password later.</p>
+    <div id="lMsg"></div></div>`;
+  h+=`<div class="card" style="overflow-x:auto"><h3>Existing lecturers</h3><table><thead><tr><th>Name</th><th>Email</th><th>Classes assigned</th></tr></thead><tbody id="lBody"><tr><td colspan="3" class="muted">Loading…</td></tr></tbody></table></div>`;
+  main.innerHTML=h;
+  const refresh=async()=>{
+    const lecturers=(await getDocs(query(collection(db,"users"),where("role","==","lecturer")))).docs.map(d=>({uid:d.id,...d.data()}));
+    const counts={};
+    for(const sem of semesters){
+      const cs=(await getDocs(collection(db,"semesters",sem.id,"classes"))).docs.map(d=>d.data());
+      cs.forEach(c=>{if(c.lecturerUid)counts[c.lecturerUid]=(counts[c.lecturerUid]||0)+1;});
+    }
+    $("#lBody").innerHTML=lecturers.length?lecturers.map(l=>`<tr><td class="name">${esc(l.name||'')}</td><td class="muted">${esc(l.email)}</td><td>${counts[l.uid]||0}</td></tr>`).join("")
+      :`<tr><td colspan="3" class="muted">No lecturers yet.</td></tr>`;
+  };
+  refresh();
+  $("#lCreate").onclick=async()=>{
+    const name=$("#lName").value.trim(),email=$("#lEmail").value.trim(),password=$("#lPass").value;
+    const msg=$("#lMsg");
+    if(!name||!email||!password){msg.innerHTML=`<div class="err" style="margin-top:12px">Fill in name, email, and password.</div>`;return;}
+    if(password.length<6){msg.innerHTML=`<div class="err" style="margin-top:12px">Password must be at least 6 characters.</div>`;return;}
+    $("#lCreate").disabled=true;msg.innerHTML=`<div class="muted" style="margin-top:12px"><span class="spin"></span> Creating account…</div>`;
+    try{
+      await createLecturerAccount(name,email,password);
+      msg.innerHTML=`<div class="ok" style="margin-top:12px">Created ${esc(email)}. Share these credentials with the lecturer.</div>`;
+      $("#lName").value="";$("#lEmail").value="";$("#lPass").value="";refresh();
+    }catch(e){ msg.innerHTML=`<div class="err" style="margin-top:12px">${esc(friendlyAuthError(e.code)||e.message||"Could not create account")}</div>`; }
+    $("#lCreate").disabled=false;
+  };
+}
+
+/* Create a lecturer login WITHOUT a backend.
+   A second, temporary Firebase app is used so creating the new user does not
+   replace the admin's own signed-in session. The admin then writes the
+   lecturer's users/{uid} profile (allowed by the security rules for admins). */
+async function createLecturerAccount(name,email,password){
+  const secondary=initializeApp(firebaseConfig,"secondary-"+Date.now());
+  const secAuth=getAuth(secondary);
+  try{
+    const cred=await createUserWithEmailAndPassword(secAuth,email,password);
+    // admin (still signed in on the main app) writes the profile
+    await setDoc(doc(db,"users",cred.user.uid),{role:"lecturer",email,name,createdBy:UID,created:Date.now()});
+    await signOut(secAuth).catch(()=>{});
+  }finally{
+    await deleteApp(secondary).catch(()=>{});
+  }
+}
+
+/* ====================================================
+   SETTINGS (admin)
+==================================================== */
+function renderSettings(){
+  let h=`<div class="page-head"><h1>Settings</h1><span class="sub">applies to all classes &amp; semesters</span></div>`;
+  h+=`<div class="card"><h3>Marks per week</h3><div class="row">
+    <div class="field" style="margin:0"><label>Lab weekly total</label><input class="inline-input" id="labTotal" type="number" min="1" value="${settings.labTotal}"></div>
+    <div class="field" style="margin:0"><label>Lecture weekly total</label><input class="inline-input" id="lecTotal" type="number" min="1" value="${settings.lectureTotal}"></div>
+  </div><p class="muted" style="margin-top:10px">Over ${WEEKS} weeks: lab max ${WEEKS*settings.labTotal}, lecture max ${WEEKS*settings.lectureTotal}.</p></div>`;
+  h+=`<div class="card"><h3>Lab performance levels</h3><p class="muted" style="margin-bottom:12px">Mark = midpoint of the % range × weekly total.</p>
+    <table><thead><tr><th>Label</th><th class="num">Low %</th><th class="num">High %</th><th class="num">Mark (of ${settings.labTotal})</th></tr></thead><tbody>`;
+  settings.labLevels.forEach((l,i)=>h+=`<tr>
+    <td><input class="inline-input lvl-label" data-i="${i}" value="${esc(l.label)}" style="width:200px"></td>
+    <td class="num"><input class="inline-input lvl-lo" data-i="${i}" type="number" value="${l.lo}" style="width:70px"></td>
+    <td class="num"><input class="inline-input lvl-hi" data-i="${i}" type="number" value="${l.hi}" style="width:70px"></td>
+    <td class="num">${levelMark(l,settings.labTotal)}</td></tr>`);
+  h+=`</tbody></table></div>`;
+  h+=`<div class="card"><h3>Ready-made comments</h3>
+    <textarea class="inline-input" id="commentsBox" style="width:100%;min-height:120px;resize:vertical">${esc(settings.comments.join("\n"))}</textarea>
+    <p class="muted" style="margin-top:8px">One per line. These appear as quick-tap chips in the lab view.</p></div>`;
+  h+=`<button class="btn primary" id="saveSettings">Save settings</button>`;
+  main.innerHTML=h;
+  $("#saveSettings").onclick=async()=>{
+    settings.labTotal=Math.max(1,+$("#labTotal").value||10);
+    settings.lectureTotal=Math.max(1,+$("#lecTotal").value||10);
+    main.querySelectorAll(".lvl-label").forEach(inp=>settings.labLevels[+inp.dataset.i].label=inp.value);
+    main.querySelectorAll(".lvl-lo").forEach(inp=>settings.labLevels[+inp.dataset.i].lo=+inp.value);
+    main.querySelectorAll(".lvl-hi").forEach(inp=>settings.labLevels[+inp.dataset.i].hi=+inp.value);
+    settings.comments=$("#commentsBox").value.split("\n").map(s=>s.trim()).filter(Boolean);
+    await setDoc(doc(db,"config","settings"),settings);
+    flash("settings saved ✓");renderSettings();
+  };
+}
+</script>
+</body>
+</html>
