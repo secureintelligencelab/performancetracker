@@ -108,6 +108,10 @@
   .reset-btn:disabled:hover{border-color:var(--line);color:var(--ink-faint)}
   .comment-in{width:100%;margin-top:10px;background:var(--bg);border:1px solid var(--line);color:var(--ink);padding:8px 10px;border-radius:var(--r);font-size:13px}
   .comment-in:focus{outline:none;border-color:var(--acc)}
+  td.comment-cell{max-width:340px;font-size:12.5px;line-height:1.45;color:var(--ink-dim);white-space:normal}
+  td.comment-cell .comment-text{display:inline-block;max-width:300px;vertical-align:middle}
+  td.comment-cell .cw{font-family:var(--mono);font-size:10px;color:var(--ink-faint);background:var(--panel-2);padding:1px 5px;border-radius:10px;margin-right:3px}
+  td.comment-cell .reset-btn{margin-left:6px;vertical-align:middle}
   .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
   .chip{font-size:12px;padding:4px 9px;border-radius:20px;background:var(--bg);border:1px solid var(--line);color:var(--ink-dim)}
   .chip:hover{border-color:var(--acc);color:var(--acc)}
@@ -266,6 +270,7 @@ const WEEKS = 10;
 
 function levelClass(l){const m=(l.lo+l.hi)/2;return m>=65?"sel":m>=35?"sel-amber":"sel-red";}
 function levelMark(l,total){return +(((l.lo+l.hi)/2/100)*total).toFixed(2);}
+function fmt(n){return n==null?'':(+n).toFixed(2).replace(/\.?0+$/,'');}
 
 /* ---------- state ---------- */
 let UID=null, EMAIL=null, ROLE=null, MYNAME=null;
@@ -566,7 +571,7 @@ function renderLab(){
     const marked=rec.levelId||rec.comment;
     h+=`<div class="stu-block" data-stu="${s.id}">
       <div class="stu-head"><span class="nm">${esc(s.name)}</span>${s.studentId?`<span class="muted">${esc(s.studentId)}</span>`:''}
-        <span class="sc">${mark!=null?mark+' / '+settings.labTotal:'—'}</span>
+        <span class="sc">${mark!=null?fmt(mark)+' / '+fmt(settings.labTotal):'—'}</span>
         <button class="reset-btn" data-reset ${marked?'':'disabled'}>Reset</button></div>
       <div class="levels">${settings.labLevels.map(l=>`<button class="lvl ${l.id===rec.levelId?levelClass(l):''}" data-lvl="${l.id}">${esc(l.label)}</button>`).join("")}</div>
       <input class="comment-in" placeholder="Comment (optional)" value="${esc(rec.comment||'')}">
@@ -582,7 +587,7 @@ function renderLab(){
       block.querySelectorAll(".lvl").forEach(b=>b.className="lvl");
       const lvl=settings.labLevels.find(l=>l.id===id);
       btn.classList.add(levelClass(lvl));
-      block.querySelector(".sc").textContent=levelMark(lvl,settings.labTotal)+" / "+settings.labTotal;
+      block.querySelector(".sc").textContent=fmt(levelMark(lvl,settings.labTotal))+" / "+fmt(settings.labTotal);
       saveLab(sid,{levelId:id,comment:block.querySelector(".comment-in").value});
     });
     const cin=block.querySelector(".comment-in");
@@ -619,7 +624,7 @@ function renderLecture(){
   h+=`<div class="card"><div class="row">
     <span class="muted">Questions asked this week:</span>
     <select class="inline-input" id="askedSel">${[1,2,3,4,5].map(n=>`<option value="${n}" ${n===asked?'selected':''}>${n}</option>`).join("")}</select>
-    <span class="muted">Mark = answered ÷ asked × ${settings.lectureTotal}</span></div></div>`;
+    <span class="muted">Mark = answered ÷ asked × ${fmt(settings.lectureTotal)}</span></div></div>`;
   h+=weekTabs(lecData)+filterBar("lecture");
   const list=filteredStudents("lecture");
   h+=`<table><thead><tr><th>Student</th><th>Answered</th><th class="num">Mark</th></tr></thead><tbody>`;
@@ -630,7 +635,7 @@ function renderLecture(){
     const marked=lecData[s.id]&&lecData[s.id][activeWeek]&&lecData[s.id][activeWeek].answered!=null;
     h+=`<tr data-stu="${s.id}"><td class="name">${esc(s.name)}</td>
       <td><div class="q-grid">${Array.from({length:asked},(_,i)=>`<button class="qbtn ${i<ans?'on':''}" data-n="${i+1}">${i+1}</button>`).join("")}</div></td>
-      <td class="num" style="white-space:nowrap"><span class="markcell">${mark} / ${settings.lectureTotal}</span> <button class="reset-btn" data-reset ${marked?'':'disabled'}>Reset</button></td></tr>`;
+      <td class="num" style="white-space:nowrap"><span class="markcell">${fmt(mark)} / ${fmt(settings.lectureTotal)}</span> <button class="reset-btn" data-reset ${marked?'':'disabled'}>Reset</button></td></tr>`;
   });
   h+=`</tbody></table>`;
   main.innerHTML=h;
@@ -649,7 +654,7 @@ function renderLecture(){
       const rec=(lecData[sid]&&lecData[sid][activeWeek])||{answered:0};
       const na=rec.answered===n?n-1:n;
       tr.querySelectorAll(".qbtn").forEach((b,i)=>b.classList.toggle("on",i<na));
-      tr.querySelector(".markcell").textContent=(asked?+((na/asked)*settings.lectureTotal).toFixed(2):0)+" / "+settings.lectureTotal;
+      tr.querySelector(".markcell").textContent=fmt(asked?+((na/asked)*settings.lectureTotal).toFixed(2):0)+" / "+fmt(settings.lectureTotal);
       saveLec(sid,{answered:na});
     });
     const rb=tr.querySelector("[data-reset]");
@@ -675,15 +680,18 @@ async function resetLec(sid){
 function computeTotals(){
   const maxLab=WEEKS*settings.labTotal, maxLec=WEEKS*settings.lectureTotal;
   return students.map(s=>{
-    const labW=[],lecW=[];let labSum=0,lecSum=0;
+    const labW=[],lecW=[],comments=[];let labSum=0,lecSum=0;
     for(let w=1;w<=WEEKS;w++){
       const lr=labData[s.id]&&labData[s.id][w];
+      if(lr&&lr.comment&&lr.comment.trim())comments.push({week:w,text:lr.comment.trim()});
       if(lr&&lr.levelId){const lvl=settings.labLevels.find(l=>l.id===lr.levelId);const m=lvl?levelMark(lvl,settings.labTotal):0;labW.push(m);labSum+=m;}else labW.push(null);
       const er=lecData[s.id]&&lecData[s.id][w];
       const asked=(lecData.__meta&&lecData.__meta[w]&&lecData.__meta[w].asked)||3;
       if(er&&er.answered!=null){const m=asked?+((er.answered/asked)*settings.lectureTotal).toFixed(2):0;lecW.push(m);lecSum+=m;}else lecW.push(null);
     }
-    return {student:s,labW,lecW,labTotal:+labSum.toFixed(2),lecTotal:+lecSum.toFixed(2),grand:+(labSum+lecSum).toFixed(2),
+    return {student:s,labW,lecW,comments,
+      commentText:comments.map(c=>`W${c.week}: ${c.text}`).join(" | "),
+      labTotal:+labSum.toFixed(2),lecTotal:+lecSum.toFixed(2),grand:+(labSum+lecSum).toFixed(2),
       labPct:maxLab?Math.round((labSum/maxLab)*100):0, lecPct:maxLec?Math.round((lecSum/maxLec)*100):0};
   });
 }
@@ -719,21 +727,35 @@ function renderOverview(){
     <button class="btn primary" id="csvBtn">⬇ Export CSV (${frows.length})</button>
     ${isAdmin()?`<button class="btn" id="csvSemBtn">⬇ Export whole semester</button>`:''}
     <button class="btn" id="emailBtn">✉ Email these ${frows.length}</button>
-    <span class="muted">Lab max ${maxLab} · Lecture max ${maxLec} · showing ${frows.length}/${rows.length}</span>
+    <span class="muted">Lab max ${fmt(maxLab)} · Lecture max ${fmt(maxLec)} · showing ${frows.length}/${rows.length}</span>
   </div>`;
-  h+=`<div class="card" style="overflow-x:auto"><table><thead><tr>
-    <th>Student</th><th>ID</th><th class="num">Lab</th><th>Lab %</th><th class="num">Lecture</th><th>Lec %</th><th class="num">Combined</th><th></th></tr></thead><tbody>`;
-  if(!frows.length) h+=`<tr><td colspan="8" class="muted">No students match this filter.</td></tr>`;
+
+  /* ---- LAB (primary) ---- */
+  h+=`<div class="card" style="overflow-x:auto"><h3>Lab — marks &amp; comments</h3><table><thead><tr>
+    <th>Student</th><th>ID</th><th class="num">Lab mark</th><th>Lab %</th><th>Comments</th><th></th></tr></thead><tbody>`;
+  if(!frows.length) h+=`<tr><td colspan="6" class="muted">No students match this filter.</td></tr>`;
   frows.forEach(r=>{
-    const lc=r.labPct>=70?"green":r.labPct>=40?"amber":"red", ec=r.lecPct>=70?"green":r.lecPct>=40?"amber":"red";
+    const lc=r.labPct>=70?"green":r.labPct>=40?"amber":"red";
     h+=`<tr><td class="name">${esc(r.student.name)}</td><td class="muted">${esc(r.student.studentId||'')}</td>
-      <td class="num">${r.labTotal}/${maxLab}</td><td><span class="pill ${lc}">${r.labPct}%</span></td>
-      <td class="num">${r.lecTotal}/${maxLec}</td><td><span class="pill ${ec}">${r.lecPct}%</span></td>
-      <td class="num"><strong>${r.grand}</strong></td>
+      <td class="num">${fmt(r.labTotal)}/${fmt(maxLab)}</td><td><span class="pill ${lc}">${r.labPct}%</span></td>
+      <td class="comment-cell">${r.comments.length?`<span class="comment-text">${r.comments.map(c=>`<span class="cw">W${c.week}</span> ${esc(c.text)}`).join("<br>")}</span> <button class="reset-btn" data-copy="${r.student.id}" title="Copy comments for Moodle">copy</button>`:`<span class="muted">—</span>`}</td>
       <td style="text-align:right">${r.student.email?`<button class="btn ghost sm" data-email="${r.student.id}">✉</button>`:`<span class="muted">—</span>`}</td></tr>`;
   });
   h+=`</tbody></table></div>`;
-  h+=weekTable("Per-week lab marks",frows,"labW")+weekTable("Per-week lecture marks",frows,"lecW");
+  h+=weekTable("Per-week lab marks",frows,"labW");
+
+  /* ---- LECTURE (separate) ---- */
+  h+=`<div class="card" style="overflow-x:auto"><h3>Lecture — participation</h3><table><thead><tr>
+    <th>Student</th><th>ID</th><th class="num">Lecture mark</th><th>Lec %</th><th class="num">Combined</th></tr></thead><tbody>`;
+  if(!frows.length) h+=`<tr><td colspan="5" class="muted">No students match this filter.</td></tr>`;
+  frows.forEach(r=>{
+    const ec=r.lecPct>=70?"green":r.lecPct>=40?"amber":"red";
+    h+=`<tr><td class="name">${esc(r.student.name)}</td><td class="muted">${esc(r.student.studentId||'')}</td>
+      <td class="num">${fmt(r.lecTotal)}/${fmt(maxLec)}</td><td><span class="pill ${ec}">${r.lecPct}%</span></td>
+      <td class="num"><strong>${fmt(r.grand)}</strong> <span class="muted">/${fmt(maxLab+maxLec)}</span></td></tr>`;
+  });
+  h+=`</tbody></table></div>`;
+  h+=weekTable("Per-week lecture marks",frows,"lecW");
   main.innerHTML=h;
   bindHeadActions();
   $("#csvBtn").onclick=()=>exportCSV(frows);
@@ -743,22 +765,29 @@ function renderOverview(){
   let st;$("#ovSearch").oninput=()=>{clearTimeout(st);st=setTimeout(reF,250);};
   $("#ovMetric").onchange=reF;$("#ovBand").onchange=reF;
   main.querySelectorAll("[data-email]").forEach(b=>b.onclick=()=>emailStudents([rows.find(x=>x.student.id===b.dataset.email)],maxLab,maxLec));
+  main.querySelectorAll("[data-copy]").forEach(b=>b.onclick=async()=>{
+    const r=rows.find(x=>x.student.id===b.dataset.copy);if(!r)return;
+    const text=r.comments.map(c=>`Week ${c.week}: ${c.text}`).join("\n");
+    try{await navigator.clipboard.writeText(text);flash("comments copied ✓");}
+    catch(e){const ta=document.createElement("textarea");ta.value=text;document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove();flash("comments copied ✓");}
+  });
 }
 function weekTable(title,rows,key){
   let h=`<div class="card" style="overflow-x:auto"><h3>${title}</h3><table><thead><tr><th>Student</th>${Array.from({length:WEEKS},(_,i)=>`<th class="num">W${i+1}</th>`).join("")}</tr></thead><tbody>`;
-  rows.forEach(r=>h+=`<tr><td class="name">${esc(r.student.name)}</td>${r[key].map(m=>`<td class="num">${m==null?'·':m}</td>`).join("")}</tr>`);
+  rows.forEach(r=>h+=`<tr><td class="name">${esc(r.student.name)}</td>${r[key].map(m=>`<td class="num">${m==null?'·':fmt(m)}</td>`).join("")}</tr>`);
   return h+`</tbody></table></div>`;
 }
 function csvFromRows(rows,clsName,semName){
   const maxLab=WEEKS*settings.labTotal,maxLec=WEEKS*settings.lectureTotal;
   const head=["Semester","Class","Name","Student ID","Email"];
   for(let w=1;w<=WEEKS;w++)head.push(`Lab W${w}`); head.push("Lab total","Lab max","Lab %");
-  for(let w=1;w<=WEEKS;w++)head.push(`Lec W${w}`); head.push("Lecture total","Lecture max","Lecture %","Combined total");
+  for(let w=1;w<=WEEKS;w++)head.push(`Lec W${w}`); head.push("Lecture total","Lecture max","Lecture %","Combined total","Lab comments (all weeks)");
   const lines=[head];
   rows.forEach(r=>{
     const line=[semName,clsName,r.student.name,r.student.studentId||"",r.student.email||""];
     r.labW.forEach(m=>line.push(m==null?"":m));line.push(r.labTotal,maxLab,r.labPct);
     r.lecW.forEach(m=>line.push(m==null?"":m));line.push(r.lecTotal,maxLec,r.lecPct,r.grand);
+    line.push((r.comments||[]).map(c=>`Week ${c.week}: ${c.text}`).join("\n"));
     lines.push(line);
   });
   return lines.map(row=>row.map(c=>{const s=String(c);return /[",\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s;}).join(",")).join("\n");
@@ -1002,12 +1031,13 @@ async function createLecturerAccount(name,email,password){
 ==================================================== */
 function renderSettings(){
   let h=`<div class="page-head"><h1>Settings</h1><span class="sub">applies to all classes &amp; semesters</span></div>`;
-  h+=`<div class="card"><h3>Marks per week</h3><div class="row">
-    <div class="field" style="margin:0"><label>Lab weekly total</label><input class="inline-input" id="labTotal" type="number" min="1" value="${settings.labTotal}"></div>
-    <div class="field" style="margin:0"><label>Lecture weekly total</label><input class="inline-input" id="lecTotal" type="number" min="1" value="${settings.lectureTotal}"></div>
-  </div><p class="muted" style="margin-top:10px">Over ${WEEKS} weeks: lab max ${WEEKS*settings.labTotal}, lecture max ${WEEKS*settings.lectureTotal}.</p></div>`;
-  h+=`<div class="card"><h3>Lab performance levels</h3><p class="muted" style="margin-bottom:12px">Mark = midpoint of the % range × weekly total.</p>
-    <table><thead><tr><th>Label</th><th class="num">Low %</th><th class="num">High %</th><th class="num">Mark (of ${settings.labTotal})</th></tr></thead><tbody>`;
+  const labCourse=+(settings.labTotal*WEEKS).toFixed(2), lecCourse=+(settings.lectureTotal*WEEKS).toFixed(2);
+  h+=`<div class="card"><h3>Total marks (whole course)</h3><div class="row">
+    <div class="field" style="margin:0"><label>Lab total mark</label><input class="inline-input" id="labTotal" type="number" min="1" step="any" value="${labCourse}"></div>
+    <div class="field" style="margin:0"><label>Lecture total mark</label><input class="inline-input" id="lecTotal" type="number" min="1" step="any" value="${lecCourse}"></div>
+  </div><p class="muted" style="margin-top:10px">Spread evenly over ${WEEKS} weeks. Lab: ${labCourse} total → ${+settings.labTotal.toFixed(2)}/week. Lecture: ${lecCourse} total → ${+settings.lectureTotal.toFixed(2)}/week.</p></div>`;
+  h+=`<div class="card"><h3>Lab performance levels</h3><p class="muted" style="margin-bottom:12px">Mark = midpoint of the % range × weekly mark (${+settings.labTotal.toFixed(2)}).</p>
+    <table><thead><tr><th>Label</th><th class="num">Low %</th><th class="num">High %</th><th class="num">Mark (of ${+settings.labTotal.toFixed(2)})</th></tr></thead><tbody>`;
   settings.labLevels.forEach((l,i)=>h+=`<tr>
     <td><input class="inline-input lvl-label" data-i="${i}" value="${esc(l.label)}" style="width:200px"></td>
     <td class="num"><input class="inline-input lvl-lo" data-i="${i}" type="number" value="${l.lo}" style="width:70px"></td>
@@ -1020,8 +1050,8 @@ function renderSettings(){
   h+=`<button class="btn primary" id="saveSettings">Save settings</button>`;
   main.innerHTML=h;
   $("#saveSettings").onclick=async()=>{
-    settings.labTotal=Math.max(1,+$("#labTotal").value||10);
-    settings.lectureTotal=Math.max(1,+$("#lecTotal").value||10);
+    settings.labTotal=Math.max(0.01,(+$("#labTotal").value||10)/WEEKS);
+    settings.lectureTotal=Math.max(0.01,(+$("#lecTotal").value||10)/WEEKS);
     main.querySelectorAll(".lvl-label").forEach(inp=>settings.labLevels[+inp.dataset.i].label=inp.value);
     main.querySelectorAll(".lvl-lo").forEach(inp=>settings.labLevels[+inp.dataset.i].lo=+inp.value);
     main.querySelectorAll(".lvl-hi").forEach(inp=>settings.labLevels[+inp.dataset.i].hi=+inp.value);
