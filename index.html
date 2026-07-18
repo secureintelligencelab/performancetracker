@@ -41,11 +41,15 @@
   .layout{display:flex;min-height:calc(100vh - 53px)}
   .side{width:235px;background:var(--panel);border-right:1px solid var(--line);padding:14px 12px;flex-shrink:0}
   .side h4{font-size:11px;text-transform:uppercase;letter-spacing:1px;color:var(--ink-faint);margin:16px 8px 8px}
-  .navitem{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:var(--r);color:var(--ink-dim);font-size:14px;cursor:pointer;transition:.12s}
+  .navitem{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:var(--r);color:var(--ink-dim);font-size:14px;cursor:pointer;transition:.12s;border:1px solid transparent}
   .navitem:hover{background:var(--panel-2);color:var(--ink)}
-  .navitem.active{background:var(--panel-2);color:var(--acc);font-weight:600}
+  .navitem[data-view]{background:var(--panel-2);border-color:var(--line);color:var(--ink);font-weight:600;font-size:14.5px;margin-bottom:6px}
+  .navitem[data-view]:hover{border-color:var(--acc);color:var(--acc)}
+  .navitem.active{background:rgba(63,185,80,.15);border-color:var(--acc);color:var(--acc);font-weight:700;box-shadow:inset 3px 0 0 var(--acc)}
   .navitem .ic{width:16px;text-align:center;font-family:var(--mono)}
-  .classlist .navitem{font-family:var(--mono);font-size:13px}
+  .classlist .navitem{font-family:var(--mono);font-size:14px;font-weight:600;color:var(--ink);background:var(--panel-2);border-color:var(--line);margin-bottom:5px}
+  .classlist .navitem:hover{border-color:var(--acc);color:var(--acc)}
+  .classlist .navitem.active{background:rgba(63,185,80,.15);border-color:var(--acc);color:var(--acc)}
   main{flex:1;padding:22px 26px;overflow-x:auto}
 
   .auth-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;
@@ -65,6 +69,8 @@
   .page-head h1{font-size:22px;font-weight:700}
   .page-head .sub{color:var(--ink-dim);font-size:13px}
   .page-head .spacer{flex:1}
+  .unit-badge{display:inline-flex;align-items:center;gap:7px;font-family:var(--mono);font-size:14px;font-weight:700;color:var(--acc);background:rgba(63,185,80,.13);border:1px solid rgba(63,185,80,.45);padding:5px 13px;border-radius:20px;white-space:nowrap}
+  .unit-badge .hash{opacity:.6}
 
   .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px;margin-bottom:18px}
   .card h3{font-size:13px;text-transform:uppercase;letter-spacing:.8px;color:var(--ink-dim);margin-bottom:14px}
@@ -141,6 +147,14 @@
   .filter-chip:hover{border-color:var(--acc);color:var(--acc)}
   .filter-chip.active{background:var(--acc-dim);border-color:var(--acc-dim);color:#04130a;font-weight:700}
   .filter-count{font-family:var(--mono);font-size:12px;color:var(--ink-dim);white-space:nowrap}
+  .alpha-group{margin-top:12px}
+  .alpha-label{font-size:11px;text-transform:uppercase;letter-spacing:.8px;color:var(--ink-faint);font-weight:600;margin-bottom:5px}
+  .alpha-row{display:flex;flex-wrap:wrap;gap:4px}
+  .alpha-btn{min-width:27px;height:28px;padding:0 6px;border-radius:6px;background:var(--bg);border:1px solid var(--line);color:var(--ink-dim);font-family:var(--mono);font-size:12.5px;display:inline-flex;align-items:center;justify-content:center;transition:.12s}
+  .alpha-btn:hover:not(:disabled){border-color:var(--acc);color:var(--acc)}
+  .alpha-btn:disabled{opacity:.28;cursor:not-allowed}
+  .alpha-btn.active{background:var(--acc-dim);border-color:var(--acc-dim);color:#04130a;font-weight:700}
+  .alpha-btn.all{padding:0 11px;min-width:auto}
   @media(max-width:760px){
     .layout{flex-direction:column}
     .topbar{padding:10px 12px}
@@ -161,6 +175,9 @@
     .filter-card{position:sticky;top:102px;z-index:35;padding:10px;margin-bottom:10px}
     .filter-chips{flex-wrap:nowrap;overflow-x:auto;padding-top:8px;-webkit-overflow-scrolling:touch}
     .filter-chip{min-height:38px;padding:8px 12px}
+    .alpha-row{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px}
+    .alpha-btn{min-width:36px;height:38px;font-size:14px;flex:0 0 auto}
+    .unit-badge{font-size:13px}
   }
 </style>
 </head>
@@ -281,7 +298,7 @@ let activeView="lab", activeWeek=1;
 let students=[], labData={}, lecData={};
 let unsubStudents=null;
 let filterState={q:"",metric:"combined",band:"all"};
-let viewFilter={q:"",band:"all"};
+let viewFilter={q:"",band:"all",first:"",last:""};
 
 /* ---------- helpers ---------- */
 const $=s=>document.querySelector(s);
@@ -412,6 +429,7 @@ function renderClassList(){
 async function openClass(cid){
   if(unsubStudents){unsubStudents();unsubStudents=null;}
   students=[];labData={};lecData={};
+  viewFilter={q:"",band:"all",first:"",last:""};
   unsubStudents=onSnapshot(sCol("classes",cid,"students"),snap=>{
     students=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.name||"").localeCompare(b.name||""));
     if(["lab","lecture","overview"].includes(activeView)) render();
@@ -467,7 +485,8 @@ function render(){
 function classHead(title,sub){
   const cls=classes.find(c=>c.id===activeClassId), sem=semesters.find(s=>s.id===activeSemId);
   return `<div class="page-head"><h1>${title}</h1>
-    <span class="sub">${sem?esc(sem.name)+' · ':''}${cls?('# '+esc(cls.name)):''} · ${esc(sub)}</span>
+    ${cls?`<span class="unit-badge"><span class="hash">#</span>${esc(cls.name)}</span>`:''}
+    <span class="sub">${sem?esc(sem.name)+' · ':''}${esc(sub)}</span>
     <div class="spacer"></div>
     ${isAdmin()?`<button class="btn ghost sm" id="editClassBtn">Edit class</button><button class="btn ghost sm" id="manageStudentsBtn">Manage students</button>`:''}
   </div>`;
@@ -486,6 +505,12 @@ function weekTabs(map){
 }
 function bindWeekTabs(){document.querySelectorAll(".week-tab").forEach(t=>t.onclick=()=>{activeWeek=+t.dataset.w;render();});}
 
+function nameInitials(s){
+  const parts=String(s.name||"").trim().split(/\s+/).filter(Boolean);
+  const first=(parts[0]||"").charAt(0).toUpperCase();
+  const last=(parts.length>1?parts[parts.length-1]:parts[0]||"").charAt(0).toUpperCase();
+  return {first,last};
+}
 function filterBar(kind){
   const bands=[
     ["all","All"],
@@ -510,7 +535,19 @@ function filterBar(kind){
     <div class="filter-chips">
       ${bands.map(([value,label])=>`<button class="filter-chip ${viewFilter.band===value?'active':''}" data-band="${value}">${label}</button>`).join("")}
     </div>
+    ${alphaRows()}
   </div>`;
+}
+function alphaRows(){
+  const letters="ABCDEFGHIJKLMNOPQRSTUVWXYZ".split("");
+  const haveF=new Set(), haveL=new Set();
+  students.forEach(s=>{const {first,last}=nameInitials(s);if(first)haveF.add(first);if(last)haveL.add(last);});
+  const row=(key,sel,have)=>`<div class="alpha-row">
+      <button class="alpha-btn all ${!sel?'active':''}" data-alpha="${key}" data-letter="">All</button>
+      ${letters.map(L=>`<button class="alpha-btn ${sel===L?'active':''}" data-alpha="${key}" data-letter="${L}" ${have.has(L)?'':'disabled'}>${L}</button>`).join("")}
+    </div>`;
+  return `<div class="alpha-group"><div class="alpha-label">First name</div>${row("first",viewFilter.first,haveF)}</div>
+    <div class="alpha-group"><div class="alpha-label">Surname</div>${row("last",viewFilter.last,haveL)}</div>`;
 }
 function bindFilterBar(){
   const s=$("#vfSearch"); if(!s)return; let t;
@@ -518,8 +555,16 @@ function bindFilterBar(){
   main.querySelectorAll(".filter-chip").forEach(btn=>{
     btn.onclick=()=>{viewFilter.band=btn.dataset.band;render();};
   });
+  main.querySelectorAll(".alpha-btn").forEach(btn=>{
+    btn.onclick=()=>{
+      if(btn.disabled)return;
+      if(btn.dataset.alpha==="first")viewFilter.first=btn.dataset.letter;
+      else viewFilter.last=btn.dataset.letter;
+      render();
+    };
+  });
   const clear=$("#vfClear");
-  if(clear)clear.onclick=()=>{viewFilter.q="";viewFilter.band="all";render();};
+  if(clear)clear.onclick=()=>{viewFilter.q="";viewFilter.band="all";viewFilter.first="";viewFilter.last="";render();};
 }
 function weekPct(s,kind){
   if(kind==="lab"){
@@ -538,6 +583,11 @@ function filteredStudents(kind){
   const q=(viewFilter.q||"").trim().toLowerCase();
   return students.filter(s=>{
     if(q && !`${s.name} ${s.studentId||''}`.toLowerCase().includes(q)) return false;
+    if(viewFilter.first||viewFilter.last){
+      const {first,last}=nameInitials(s);
+      if(viewFilter.first && first!==viewFilter.first) return false;
+      if(viewFilter.last && last!==viewFilter.last) return false;
+    }
     if(viewFilter.band==="all") return true;
     const p=weekPct(s,kind);
     if(viewFilter.band==="unmarked") return p==null;
