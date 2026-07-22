@@ -96,6 +96,11 @@
   .week-tab{font-family:var(--mono);font-size:13px;padding:7px 13px;border-radius:var(--r);background:var(--panel);border:1px solid var(--line);color:var(--ink-dim)}
   .week-tab.active{background:var(--acc-dim);border-color:var(--acc-dim);color:#04130a;font-weight:700}
   .week-tab.done{border-color:var(--acc)}
+  .week-tab.current{box-shadow:0 0 0 2px var(--blue) inset;font-weight:700}
+  .week-tab.current::after{content:"•";margin-left:5px;color:var(--blue)}
+  .week-tab.current.active::after{color:#04130a}
+  .week-note{font-size:12px;color:var(--ink-dim);margin:-8px 0 14px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .week-note b{color:var(--ink)}
 
   .levels{display:flex;flex-wrap:wrap;gap:6px}
   .lvl{font-size:12px;padding:7px 11px;border-radius:var(--r);background:var(--bg);border:1px solid var(--line);color:var(--ink-dim);white-space:nowrap;transition:.12s}
@@ -284,6 +289,54 @@ const DEFAULT_COMMENTS = [
   "No effort shown","Absent","Late but completed",
 ];
 const WEEKS = 10;
+const DAY_MS = 86400000;
+
+/* ---------- auto week (from class start/end dates) ---------- */
+function parseDateOnly(s){
+  if(!s) return null;
+  const m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(s).trim());
+  if(!m) return null;
+  const d=new Date(+m[1],+m[2]-1,+m[3]);
+  return isNaN(d) ? null : d;
+}
+function todayDateOnly(){const n=new Date();return new Date(n.getFullYear(),n.getMonth(),n.getDate());}
+
+/* Number of teaching weeks the class actually spans.
+   Derived from end date if the admin set one, otherwise WEEKS. */
+function weekSpan(cls){
+  const s=parseDateOnly(cls&&cls.startDate), e=parseDateOnly(cls&&cls.endDate);
+  if(!s||!e||e<s) return WEEKS;
+  return Math.min(WEEKS, Math.max(1, Math.ceil((e-s+DAY_MS)/(7*DAY_MS))));
+}
+
+/* Returns {week, status} where status is:
+   'none'    – no start date configured
+   'before'  – class hasn't started yet (clamped to week 1)
+   'active'  – we're inside the teaching period
+   'after'   – class has finished (clamped to the last week) */
+function currentWeekInfo(cls){
+  const start=parseDateOnly(cls&&cls.startDate);
+  if(!start) return {week:null,status:"none",span:WEEKS};
+  const span=weekSpan(cls);
+  const today=todayDateOnly();
+  const diffDays=Math.floor((today-start)/DAY_MS);
+  if(diffDays<0) return {week:1,status:"before",span,start};
+  const raw=Math.floor(diffDays/7)+1;
+  if(raw>span) return {week:span,status:"after",span,start};
+  return {week:raw,status:"active",span,start};
+}
+function currentWeekFor(cls){const i=currentWeekInfo(cls);return i.week||1;}
+
+/* Human-readable note shown next to the week tabs. */
+function weekAutoNote(cls){
+  const i=currentWeekInfo(cls);
+  if(i.status==="none") return isAdmin()
+    ? 'No start date set for this class — set one in <b>Edit class</b> to auto-select the current week.'
+    : 'No start date set for this class, so week 1 is shown by default.';
+  if(i.status==="before") return `This class starts on <b>${cls.startDate}</b>. Showing week 1 until then.`;
+  if(i.status==="after")  return `This class finished after week ${i.span}. Showing the final week.`;
+  return `Today falls in <b>week ${i.week}</b> of this class.`;
+}
 
 function levelClass(l){const m=(l.lo+l.hi)/2;return m>=65?"sel":m>=35?"sel-amber":"sel-red";}
 function levelMark(l,total){return +(((l.lo+l.hi)/2/100)*total).toFixed(2);}
@@ -294,7 +347,7 @@ let UID=null, EMAIL=null, ROLE=null, MYNAME=null;
 let settings=null;
 let semesters=[], activeSemId=null;
 let classes=[], activeClassId=null;
-let activeView="lab", activeWeek=1;
+let activeView="lab", activeWeek=1, weekManuallySet=false;
 let students=[], labData={}, lecData={};
 let unsubStudents=null;
 let filterState={q:"",metric:"combined",band:"all"};
@@ -430,6 +483,10 @@ async function openClass(cid){
   if(unsubStudents){unsubStudents();unsubStudents=null;}
   students=[];labData={};lecData={};
   viewFilter={q:"",band:"all",first:"",last:""};
+  /* Auto-select the week that today falls in, based on the class start date
+     the admin configured. The lecturer can still click any other week. */
+  weekManuallySet=false;
+  activeWeek=currentWeekFor(classes.find(c=>c.id===cid));
   unsubStudents=onSnapshot(sCol("classes",cid,"students"),snap=>{
     students=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.name||"").localeCompare(b.name||""));
     if(["lab","lecture","overview"].includes(activeView)) render();
@@ -495,15 +552,37 @@ function bindHeadActions(){
   const e=$("#editClassBtn"); if(e)e.onclick=()=>openClassEditor(activeClassId);
   const m=$("#manageStudentsBtn"); if(m)m.onclick=openStudentManager;
 }
+function weekSubtitle(){
+  const cls=classes.find(c=>c.id===activeClassId);
+  const i=currentWeekInfo(cls);
+  const cur=(i.status==="none")?null:i.week;
+  if(cur===activeWeek) return "week "+activeWeek+" · current";
+  return "week "+activeWeek;
+}
 function weekTabs(map){
+  const cls=classes.find(c=>c.id===activeClassId);
+  const info=currentWeekInfo(cls);
+  const cur=info.week;
   let h='<div class="week-tabs">';
   for(let w=1;w<=WEEKS;w++){
     const some=students.some(s=>map[s.id]&&map[s.id][w]!=null);
-    h+=`<button class="week-tab ${w===activeWeek?'active':''} ${some?'done':''}" data-w="${w}">W${w}</button>`;
+    const isCur=(cur===w && info.status!=="none");
+    h+=`<button class="week-tab ${w===activeWeek?'active':''} ${some?'done':''} ${isCur?'current':''}" data-w="${w}" title="${isCur?'Current week':''}">W${w}</button>`;
   }
-  return h+'</div>';
+  h+='</div>';
+  h+=`<div class="week-note">${weekAutoNote(cls)}`;
+  if(cur && info.status!=="none" && activeWeek!==cur)
+    h+=` <button class="reset-btn" id="jumpCurWeek">go to week ${cur}</button>`;
+  h+='</div>';
+  return h;
 }
-function bindWeekTabs(){document.querySelectorAll(".week-tab").forEach(t=>t.onclick=()=>{activeWeek=+t.dataset.w;render();});}
+function bindWeekTabs(){
+  document.querySelectorAll(".week-tab").forEach(t=>t.onclick=()=>{
+    activeWeek=+t.dataset.w; weekManuallySet=true; render();
+  });
+  const j=$("#jumpCurWeek");
+  if(j)j.onclick=()=>{activeWeek=currentWeekFor(classes.find(c=>c.id===activeClassId));weekManuallySet=false;render();};
+}
 
 function nameInitials(s){
   const parts=String(s.name||"").trim().split(/\s+/).filter(Boolean);
@@ -606,10 +685,10 @@ function filteredStudents(kind){
 ==================================================== */
 function renderLab(){
   if(!students.length){
-    main.innerHTML=classHead("Lab performance","week "+activeWeek)+`<div class="empty">No students in this class yet.${isAdmin()?'<br><br><button class="btn primary" id="ms2">Add students</button>':''}</div>`;
+    main.innerHTML=classHead("Lab performance",weekSubtitle())+`<div class="empty">No students in this class yet.${isAdmin()?'<br><br><button class="btn primary" id="ms2">Add students</button>':''}</div>`;
     bindHeadActions();const b=$("#ms2");if(b)b.onclick=openStudentManager;return;
   }
-  let h=classHead("Lab performance","week "+activeWeek);
+  let h=classHead("Lab performance",weekSubtitle());
   h+=`<p class="muted" style="margin-bottom:14px">Observe each student's hands-on work, then pick a completion level. Mark = level midpoint × ${settings.labTotal}.</p>`;
   h+=weekTabs(labData)+filterBar("lab");
   const list=filteredStudents("lab");
@@ -665,12 +744,12 @@ async function resetLab(sid){
 ==================================================== */
 function renderLecture(){
   if(!students.length){
-    main.innerHTML=classHead("Lecture participation","week "+activeWeek)+`<div class="empty">No students in this class yet.${isAdmin()?'<br><br><button class="btn primary" id="ms2">Add students</button>':''}</div>`;
+    main.innerHTML=classHead("Lecture participation",weekSubtitle())+`<div class="empty">No students in this class yet.${isAdmin()?'<br><br><button class="btn primary" id="ms2">Add students</button>':''}</div>`;
     bindHeadActions();const b=$("#ms2");if(b)b.onclick=openStudentManager;return;
   }
   const wm=(lecData.__meta&&lecData.__meta[activeWeek])||{asked:3};
   let asked=wm.asked??3;
-  let h=classHead("Lecture participation","week "+activeWeek);
+  let h=classHead("Lecture participation",weekSubtitle());
   h+=`<div class="card"><div class="row">
     <span class="muted">Questions asked this week:</span>
     <select class="inline-input" id="askedSel">${[1,2,3,4,5].map(n=>`<option value="${n}" ${n===asked?'selected':''}>${n}</option>`).join("")}</select>
@@ -922,6 +1001,14 @@ async function openClassEditor(cid){
       </select>
       ${lecturers.length?'':'<p class="muted" style="margin-top:6px">No lecturers yet — create them in the Lecturers view.</p>'}
     </div>
+    <div class="field"><label>Class start date (week 1 begins)</label>
+      <input class="inline-input" type="date" id="cStart" style="width:100%" value="${esc(editing?.startDate||'')}">
+    </div>
+    <div class="field"><label>Class end date (optional)</label>
+      <input class="inline-input" type="date" id="cEnd" style="width:100%" value="${esc(editing?.endDate||'')}">
+      <p class="muted" style="margin-top:6px">The week the lecturer sees is calculated from the start date, so they land on the right week without clicking. They can still open any other week. Leave the end date blank to use all ${WEEKS} weeks.</p>
+      <p class="muted" id="cPreview" style="margin-top:6px"></p>
+    </div>
     <div class="row" style="margin-top:8px">
       <button class="btn primary" id="save">${editing?'Save changes':'Create class'}</button>
       ${editing?`<button class="btn danger" id="del">Delete class</button>`:''}
@@ -931,13 +1018,36 @@ async function openClassEditor(cid){
   const close=()=>ov.remove();
   ov.querySelector("#x").onclick=close;
   ov.onclick=e=>{if(e.target===ov)close();};
+  const sIn=ov.querySelector("#cStart"), eIn=ov.querySelector("#cEnd"), prev=ov.querySelector("#cPreview");
+  function updatePreview(){
+    const draft={startDate:sIn.value,endDate:eIn.value};
+    const i=currentWeekInfo(draft);
+    if(i.status==="none"){prev.innerHTML="";return;}
+    if(sIn.value&&eIn.value&&parseDateOnly(eIn.value)<parseDateOnly(sIn.value)){
+      prev.innerHTML='<span style="color:var(--red)">End date is before the start date.</span>';return;
+    }
+    const label={before:"before it starts — lecturers will see week 1",
+                 active:`week <b>${i.week}</b>`,
+                 after:`after it ends — lecturers will see week ${i.span}`}[i.status];
+    prev.innerHTML=`Spans ${i.span} week${i.span>1?'s':''}. Today is ${label}.`;
+  }
+  sIn.oninput=updatePreview; eIn.oninput=updatePreview; updatePreview();
+
   ov.querySelector("#save").onclick=async()=>{
     const name=ov.querySelector("#cName").value.trim();
     if(!name){flash("Enter a class name",true);return;}
+    const startDate=sIn.value||"", endDate=eIn.value||"";
+    if(startDate&&endDate&&parseDateOnly(endDate)<parseDateOnly(startDate)){
+      flash("End date must be after the start date",true);return;
+    }
     const lecturerUid=ov.querySelector("#cLect").value||null;
     const id=editing?editing.id:("cls_"+Date.now());
-    await setDoc(sDoc("classes",id),{name,lecturerUid,created:editing?.created||Date.now()},{merge:true});
-    close();await loadClasses();if(!editing)activeClassId=id;render();flash("class saved ✓");
+    await setDoc(sDoc("classes",id),{name,lecturerUid,startDate,endDate,created:editing?.created||Date.now()},{merge:true});
+    close();await loadClasses();
+    if(!editing)activeClassId=id;
+    /* re-sync the auto week in case the dates changed */
+    if(!weekManuallySet) activeWeek=currentWeekFor(classes.find(c=>c.id===activeClassId));
+    render();flash("class saved ✓");
   };
   if(editing){
     ov.querySelector("#del").onclick=async()=>{
@@ -1110,6 +1220,17 @@ function renderSettings(){
     flash("settings saved ✓");renderSettings();
   };
 }
+
+/* If the app is left open across midnight / a week boundary, re-sync the
+   auto-selected week when the lecturer comes back to the tab. */
+function resyncAutoWeek(){
+  if(weekManuallySet || !activeClassId) return;
+  const w=currentWeekFor(classes.find(c=>c.id===activeClassId));
+  if(w!==activeWeek){activeWeek=w;render();}
+}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)resyncAutoWeek();});
+window.addEventListener("focus",resyncAutoWeek);
+setInterval(resyncAutoWeek,60*60*1000);
 </script>
 </body>
 </html>
